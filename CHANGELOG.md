@@ -19,6 +19,7 @@
 - Add manual feed and tag downloads for offline reading.
 - Add removal controls for downloaded articles.
 - Add queued canonical article extraction with feed excerpt fallback.
+- Add authenticated pull/push sync endpoints with idempotent mutation IDs.
 - Add the eight recommended feeds to the seed list.
 - Add the Android offline API contract and local Docker volume isolation.
 

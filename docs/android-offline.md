@@ -30,6 +30,12 @@ and API contract.
 
 ## Later sync slice
 
-The full sync contract still needs mutation IDs, conflict timestamps, and a
-pull cursor. Do not infer successful sync from a local checkbox: remove a
-pending mutation only after the server returns a successful response.
+The first sync contract exposes `POST /api/sync/push` and
+`GET /api/sync/pull`. Push mutations have an ID that is idempotent per user, so
+clients can retry a request safely. Pull accepts the returned cursor to request
+state changed since the previous sync.
+
+Conflict timestamps, last-write-wins resolution, and client-side mutation
+queues remain follow-up work. Do not infer successful sync from a local
+checkbox: remove a pending mutation only after the server returns a successful
+response.
