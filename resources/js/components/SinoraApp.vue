@@ -24,6 +24,7 @@ const removingDownloadId = ref(null);
 const pendingCaptureCount = ref(readCaptureQueue().length);
 const activeFilter = ref('latest');
 const selectedArticle = ref(null);
+const searchQuery = ref('');
 
 const sharedParameters = new URLSearchParams(window.location.search);
 const sharedValue = sharedParameters.get('url') || sharedParameters.get('text') || '';
@@ -147,11 +148,19 @@ async function loadReader(filter = activeFilter.value) {
 
     loading.value = true;
     try {
+        const params = new URLSearchParams();
+        if (filter !== 'latest') {
+            params.set('filter', filter);
+        }
+        if (searchQuery.value.trim()) {
+            params.set('q', searchQuery.value.trim());
+        }
+        const articlePath = params.toString() ? `/articles?${params.toString()}` : '/articles';
         const [feedData, articleData] = await Promise.all([
             navigator.onLine ? request('/feeds') : Promise.resolve(feeds.value),
             filter === 'downloads' && navigator.onLine === false
                 ? listOfflineArticles()
-                : request(`/articles${filter === 'latest' ? '' : `?filter=${filter}`}`),
+                : request(articlePath),
         ]);
         feeds.value = feedData;
         articles.value = articleData;
@@ -162,6 +171,31 @@ async function loadReader(filter = activeFilter.value) {
     } finally {
         loading.value = false;
     }
+}
+
+/**
+ * Search the authenticated article queue by title, author, feed or content.
+ *
+ * @returns {Promise<void>} Resolves when matching articles are loaded.
+ */
+async function searchArticles() {
+    if (navigator.onLine === false) {
+        actionMessage.value = 'Connect to Sinora before searching articles.';
+        return;
+    }
+
+    selectedArticle.value = null;
+    await loadReader();
+}
+
+/**
+ * Clear the active article search and restore the current reading queue.
+ *
+ * @returns {Promise<void>} Resolves when the reading queue is restored.
+ */
+async function clearSearch() {
+    searchQuery.value = '';
+    await loadReader();
 }
 
 /**
@@ -300,6 +334,7 @@ async function captureSharedPage() {
  */
 async function selectFilter(filter) {
     activeFilter.value = filter;
+    searchQuery.value = '';
     selectedArticle.value = null;
     await loadReader(filter);
 }
@@ -620,7 +655,7 @@ onMounted(() => {
             <header class="content-header">
                 <div v-if="!selectedArticle">
                     <p class="eyebrow">Your reading queue</p>
-                    <h2 id="latest-heading">{{ filters.find((filter) => filter.key === activeFilter)?.label }} articles</h2>
+                    <h2 id="latest-heading">{{ searchQuery ? 'Search results' : `${filters.find((filter) => filter.key === activeFilter)?.label} articles` }}</h2>
                 </div>
                 <div v-else>
                     <button class="back-button" type="button" @click="selectedArticle = null">← Back to queue</button>
@@ -635,6 +670,12 @@ onMounted(() => {
                 <label class="sr-only" for="capture-url">Save a URL to Sinora</label>
                 <input id="capture-url" v-model="captureUrl" type="url" placeholder="Save a page URL…">
                 <button class="primary-button" type="submit">Save URL</button>
+            </form>
+            <form v-if="!selectedArticle" class="capture-form" @submit.prevent="searchArticles">
+                <label class="sr-only" for="article-search">Search articles</label>
+                <input id="article-search" v-model="searchQuery" type="search" placeholder="Search articles…">
+                <button class="primary-button" type="submit">Search</button>
+                <button v-if="searchQuery" class="quiet-button" type="button" @click="clearSearch">Clear</button>
             </form>
             <p v-if="pendingCaptureCount" class="status">{{ pendingCaptureCount }} capture{{ pendingCaptureCount === 1 ? '' : 's' }} waiting to sync.</p>
             <p v-if="actionMessage" class="status" role="status">{{ actionMessage }}</p>

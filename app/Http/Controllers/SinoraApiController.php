@@ -80,8 +80,20 @@ class SinoraApiController extends Controller
      */
     public function articles(Request $request): JsonResponse
     {
+        $search = trim($request->string('q')->value());
+
         $articles = Article::query()
             ->with(['feed:id,title', 'states' => fn ($query) => $query->where('user_id', $request->user()->id)])
+            ->when($search !== '', function ($query) use ($search): void {
+                $like = "%{$search}%";
+                $query->where(function ($articleQuery) use ($like): void {
+                    $articleQuery
+                        ->where('title', 'like', $like)
+                        ->orWhere('author', 'like', $like)
+                        ->orWhere('content', 'like', $like)
+                        ->orWhereHas('feed', fn ($feedQuery) => $feedQuery->where('title', 'like', $like));
+                });
+            })
             ->when(in_array($request->string('filter')->value(), ['saved', 'downloads', 'read', 'unread'], true), function ($query) use ($request): void {
                 $filter = $request->string('filter')->value();
                 if ($filter === 'unread') {
