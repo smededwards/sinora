@@ -21,7 +21,8 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [x] Add scheduled feed refresh.
 - [x] Move article ingestion into queued jobs.
 - [x] Persist read/unread and saved/unsaved article state.
-- [ ] Add article detail view using feed-provided content only.
+- [x] Add article detail view using feed-provided content only.
+- [x] Extract readable article content from canonical URLs with a feed excerpt fallback.
 - [x] Add feed health and failed-refresh controls.
 
 ## v0.3.0 Capture

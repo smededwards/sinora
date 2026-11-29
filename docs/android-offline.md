@@ -19,8 +19,9 @@ token on every API request.
 
 The local store should use the article GUID as its stable content key, retain
 the source URL for online fallback, and queue state mutations while offline.
-The server remains the source of truth for feed content; the device is the
-source of truth for pending offline mutations until they are acknowledged.
+The server remains the source of truth for extracted article content; the
+feed-provided excerpt remains available when extraction fails. The device is
+the source of truth for pending offline mutations until they are acknowledged.
 
 For the current JavaScript/PWA client, the local store is implemented with
 IndexedDB and uses a feed-scoped GUID key. A future native Android shell can
