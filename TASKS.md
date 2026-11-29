@@ -29,7 +29,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [x] Add URL capture endpoint with duplicate detection.
 - [x] Add Chrome/Chromium Manifest V3 save extension.
 - [x] Add Android share-sheet receiver for shared URLs.
-- [ ] Queue captures while the client is offline.
+- [x] Queue captures while the client is offline.
 
 ## v0.4.0 Offline
 
