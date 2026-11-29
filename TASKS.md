@@ -1,0 +1,55 @@
+# Sinora tasks
+
+This is the working task ledger. GitHub issues and pull requests should link
+back to the relevant milestone and keep the same acceptance criteria.
+
+## v0.1.0 Foundation
+
+- [x] Create standalone Laravel Sinora project.
+- [x] Mirror Effemeral CI, skills, PHPStan, Pint, PHPUnit, and Docker conventions.
+- [x] Configure `app.sinora.local` HTTPS routing through shared Traefik.
+- [x] Add RSS/Atom parser coverage for feeds, entries, and featured media.
+- [x] Import the supplied Inoreader OPML while excluding the five failed feeds.
+- [x] Add the eight recommended seed feeds.
+- [x] Store imported feeds, tags, articles, and feed health.
+- [x] Render the first web reading queue.
+- [x] Verify the Docker stack and HTTPS URL with the local Docker daemon.
+
+## v0.2.0 Daily reading
+
+- [x] Add closed single-user authentication for web, Android, and extension clients.
+- [x] Add scheduled feed refresh.
+- [ ] Move article ingestion into queued jobs.
+- [x] Persist read/unread and saved/unsaved article state.
+- [ ] Add article detail view using feed-provided content only.
+- [ ] Add feed health and failed-refresh controls.
+
+## v0.3.0 Capture
+
+- [x] Add URL capture endpoint with duplicate detection.
+- [ ] Add Chrome/Chromium Manifest V3 save extension.
+- [ ] Add Android share-sheet receiver for shared URLs.
+- [ ] Queue captures while the client is offline.
+
+## v0.4.0 Offline
+
+- [ ] Add Android local SQLite article store.
+- [x] Add manual download for an article.
+- [ ] Add manual download for a feed or tag.
+- [ ] Store feed content and optional featured image for downloaded articles.
+- [ ] Add Downloads view and remove-download action.
+- [ ] Test airplane-mode reading on the Pixel 6.
+
+## v0.5.0 Sync
+
+- [ ] Add pull/push sync endpoints with idempotent mutation IDs.
+- [ ] Implement last-write-wins state resolution.
+- [ ] Synchronise read, saved, captured, and downloaded state after reconnect.
+- [ ] Produce a sideloaded Android APK for daily testing.
+
+## v0.6.0 Reliability
+
+- [ ] Add OPML export.
+- [ ] Add retry/backoff and explicit parser error reporting.
+- [ ] Add feed refresh history and recovery controls.
+- [ ] Add production deployment notes and backup/restore checks.

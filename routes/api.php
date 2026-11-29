@@ -1,0 +1,19 @@
+<?php
+
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\SinoraApiController;
+use Illuminate\Support\Facades\Route;
+
+Route::post('/login', [AuthController::class, 'login']);
+
+Route::middleware('auth:sanctum')->group(function (): void {
+    Route::get('/me', [AuthController::class, 'user']);
+    Route::delete('/logout', [AuthController::class, 'logout']);
+    Route::get('/feeds', [SinoraApiController::class, 'feeds']);
+    Route::get('/articles', [SinoraApiController::class, 'articles']);
+    Route::post('/refresh', [SinoraApiController::class, 'refresh']);
+    Route::post('/captures', [SinoraApiController::class, 'capture']);
+    Route::get('/downloads', [SinoraApiController::class, 'downloads']);
+    Route::patch('/articles/{article}/state', [SinoraApiController::class, 'state']);
+    Route::post('/articles/{article}/download', [SinoraApiController::class, 'download']);
+});

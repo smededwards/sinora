@@ -1,0 +1,28 @@
+# Sinora Android offline contract
+
+The Android client should use a personal access token from `POST /api/login`.
+Store the token in Android Keystore-backed preferences and send it as a Bearer
+token on every API request.
+
+## MVP download flow
+
+1. `GET /api/articles` retrieves the current queue, including `content`,
+   `image_url`, `is_read`, `is_saved`, and `downloaded_at`.
+2. `POST /api/articles/{id}/download` marks one article for offline reading and
+   returns the article payload with its feed title.
+3. The Android client stores the returned article and optional image locally in
+   SQLite/Room.
+4. `GET /api/downloads` restores the server-side download list after a reinstall
+   or device change.
+5. `PATCH /api/articles/{id}/state` pushes read and saved changes when online.
+
+The local store should use the article GUID as its stable content key, retain
+the source URL for online fallback, and queue state mutations while offline.
+The server remains the source of truth for feed content; the device is the
+source of truth for pending offline mutations until they are acknowledged.
+
+## Later sync slice
+
+The full sync contract still needs mutation IDs, conflict timestamps, and a
+pull cursor. Do not infer successful sync from a local checkbox: remove a
+pending mutation only after the server returns a successful response.
