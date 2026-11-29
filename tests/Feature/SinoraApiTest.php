@@ -129,6 +129,7 @@ class SinoraApiTest extends TestCase
             ->getJson('/api/articles?filter=unread')
             ->assertOk()
             ->assertJsonCount(2)
-            ->assertJsonPath('0.id', $unread->id);
+            ->assertJsonFragment(['id' => $saved->id])
+            ->assertJsonFragment(['id' => $unread->id]);
     }
 }
