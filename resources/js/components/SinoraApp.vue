@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { listOfflineArticles, saveOfflineArticle } from '../offlineStore';
+import { listOfflineArticles, removeOfflineArticle, saveOfflineArticle } from '../offlineStore';
 
 const tokenKey = 'sinora_token';
 const captureQueueKey = 'sinora_capture_queue';
@@ -19,6 +19,7 @@ const refreshing = ref(false);
 const retryingFeedId = ref(null);
 const downloadingFeedId = ref(null);
 const downloadingTagId = ref(null);
+const removingDownloadId = ref(null);
 const pendingCaptureCount = ref(readCaptureQueue().length);
 const activeFilter = ref('latest');
 const selectedArticle = ref(null);
@@ -457,6 +458,33 @@ async function download(article) {
 }
 
 /**
+ * Remove an article from local and server-backed offline downloads.
+ *
+ * @param {Object} article The article to remove from offline reading.
+ * @returns {Promise<void>} Resolves when the local copy has been removed.
+ */
+async function removeDownload(article) {
+    removingDownloadId.value = article.id;
+    try {
+        if (navigator.onLine) {
+            await request(`/articles/${article.id}/download`, { method: 'DELETE' });
+        }
+        await removeOfflineArticle(article);
+        article.downloaded_at = null;
+        actionMessage.value = navigator.onLine
+            ? 'Article removed from offline reading.'
+            : 'Article removed locally; server state will sync when online.';
+        if (activeFilter.value === 'downloads') {
+            await loadReader('downloads');
+        }
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        removingDownloadId.value = null;
+    }
+}
+
+/**
  * Queue the URL currently entered in the capture form.
  *
  * @returns {Promise<void>} Resolves when the capture has been accepted.
@@ -587,8 +615,8 @@ onMounted(() => {
                             <button class="quiet-button" type="button" @click="updateState(article, { is_saved: !article.is_saved })">
                                 {{ article.is_saved ? 'Unsave' : 'Save' }}
                             </button>
-                            <button class="quiet-button" type="button" :disabled="article.downloaded_at" @click="download(article)">
-                                {{ article.downloaded_at ? 'Downloaded' : 'Download' }}
+                            <button class="quiet-button" type="button" :disabled="removingDownloadId === article.id" @click="article.downloaded_at ? removeDownload(article) : download(article)">
+                                {{ removingDownloadId === article.id ? 'Removing…' : (article.downloaded_at ? 'Remove download' : 'Download') }}
                             </button>
                         </div>
                     </div>

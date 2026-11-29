@@ -20,4 +20,5 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/downloads', [SinoraApiController::class, 'downloads']);
     Route::patch('/articles/{article}/state', [SinoraApiController::class, 'state']);
     Route::post('/articles/{article}/download', [SinoraApiController::class, 'download']);
+    Route::delete('/articles/{article}/download', [SinoraApiController::class, 'removeDownload']);
 });

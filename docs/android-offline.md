@@ -15,6 +15,7 @@ token on every API request.
 4. `GET /api/downloads` restores the server-side download list after a reinstall
    or device change.
 5. `PATCH /api/articles/{id}/state` pushes read and saved changes when online.
+6. `DELETE /api/articles/{id}/download` removes the server-side download marker.
 
 The local store should use the article GUID as its stable content key, retain
 the source URL for online fallback, and queue state mutations while offline.
