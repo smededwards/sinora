@@ -17,6 +17,7 @@ const articles = ref([]);
 const loading = ref(true);
 const refreshing = ref(false);
 const retryingFeedId = ref(null);
+const retryingArticleId = ref(null);
 const downloadingFeedId = ref(null);
 const downloadingTagId = ref(null);
 const removingDownloadId = ref(null);
@@ -323,6 +324,51 @@ async function openArticle(article) {
 }
 
 /**
+ * Return the reader-facing content state for an article.
+ *
+ * @param {Object} article The article whose extraction state is displayed.
+ * @returns {string} A concise content-state label.
+ */
+function extractionLabel(article) {
+    if (article.extraction_status === 'available' && article.content_source === 'extracted') {
+        return 'Full article';
+    }
+    if (article.extraction_status === 'failed') {
+        return 'Feed excerpt · extraction failed';
+    }
+    if (article.extraction_status === 'fetching' || article.extraction_status === 'pending') {
+        return 'Full article queued';
+    }
+
+    return 'Feed excerpt';
+}
+
+/**
+ * Queue a fresh canonical-page extraction for the open article.
+ *
+ * @param {Object} article The article whose extraction should be retried.
+ * @returns {Promise<void>} Resolves when the retry has been queued.
+ */
+async function retryArticleExtraction(article) {
+    if (navigator.onLine === false) {
+        actionMessage.value = 'Connect to Sinora before retrying article extraction.';
+        return;
+    }
+
+    retryingArticleId.value = article.id;
+    try {
+        await request(`/articles/${article.id}/extract`, { method: 'POST' });
+        article.extraction_status = 'pending';
+        article.extraction_error = null;
+        actionMessage.value = 'Full article extraction queued.';
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        retryingArticleId.value = null;
+    }
+}
+
+/**
  * Refresh all configured feeds and reload the active queue.
  *
  * @returns {Promise<void>} Resolves when the refresh and reload finish.
@@ -595,9 +641,12 @@ onMounted(() => {
             <article v-if="selectedArticle" class="article-reader">
                 <p class="article-source">{{ selectedArticle.feed?.title }}</p>
                 <h3>{{ selectedArticle.title }}</h3>
-                <p class="article-meta">{{ selectedArticle.author || 'Unknown author' }}</p>
+                <p class="article-meta">{{ selectedArticle.author || 'Unknown author' }} · {{ extractionLabel(selectedArticle) }}</p>
                 <img v-if="selectedArticle.image_url" class="reader-image" :src="selectedArticle.image_url" alt="">
                 <div class="article-content" v-html="selectedContent"></div>
+                <button v-if="selectedArticle.extraction_status === 'failed'" class="quiet-button" type="button" :disabled="retryingArticleId === selectedArticle.id" @click="retryArticleExtraction(selectedArticle)">
+                    {{ retryingArticleId === selectedArticle.id ? 'Retrying…' : 'Retry full article' }}
+                </button>
                 <a class="source-link" :href="selectedArticle.url" target="_blank" rel="noreferrer">Read the original article ↗</a>
             </article>
             <p v-else-if="loading" class="empty-state">Loading your feeds…</p>
