@@ -36,8 +36,8 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [x] Add a local IndexedDB article store for the PWA MVP.
 - [ ] Add a native Android SQLite article store when the native shell is introduced.
 - [x] Add manual download for an article.
-- [ ] Add manual download for a feed or tag.
-- [ ] Store feed content and optional featured image for downloaded articles.
+- [x] Add manual download for a feed or tag.
+- [x] Store feed content and optional featured image for downloaded articles.
 - [ ] Add Downloads view and remove-download action.
 - [ ] Test airplane-mode reading on the Pixel 6.
 

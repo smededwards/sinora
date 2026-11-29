@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\RefreshFeed;
 use App\Models\Article;
 use App\Models\Feed;
+use App\Models\Tag;
 use App\Models\User;
 use App\Services\FeedRefreshService;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -148,6 +149,48 @@ class SinoraApiTest extends TestCase
             'user_id' => $user->id,
             'article_id' => $article->id,
         ]);
+    }
+
+    /**
+     * Verify that a feed download marks and returns every article in that feed.
+     */
+    public function test_feed_download_returns_all_feed_articles(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        Article::create(['feed_id' => $feed->id, 'guid' => 'one', 'title' => 'One', 'url' => 'https://example.test/one']);
+        Article::create(['feed_id' => $feed->id, 'guid' => 'two', 'title' => 'Two', 'url' => 'https://example.test/two']);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson("/api/feeds/{$feed->id}/download")
+            ->assertOk()
+            ->assertJsonPath('downloaded', 2)
+            ->assertJsonCount(2, 'articles');
+
+        $this->assertDatabaseCount('article_states', 2);
+    }
+
+    /**
+     * Verify that a tag download spans all feeds attached to that tag.
+     */
+    public function test_tag_download_returns_articles_from_tagged_feeds(): void
+    {
+        $user = User::factory()->create();
+        $tag = Tag::create(['name' => 'Technology']);
+        $firstFeed = Feed::create(['title' => 'First', 'xml_url' => 'https://example.test/first.xml']);
+        $secondFeed = Feed::create(['title' => 'Second', 'xml_url' => 'https://example.test/second.xml']);
+        $firstFeed->tags()->attach($tag);
+        $secondFeed->tags()->attach($tag);
+        Article::create(['feed_id' => $firstFeed->id, 'guid' => 'one', 'title' => 'One', 'url' => 'https://example.test/one']);
+        Article::create(['feed_id' => $secondFeed->id, 'guid' => 'two', 'title' => 'Two', 'url' => 'https://example.test/two']);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson("/api/tags/{$tag->id}/download")
+            ->assertOk()
+            ->assertJsonPath('downloaded', 2)
+            ->assertJsonCount(2, 'articles');
+
+        $this->assertDatabaseCount('article_states', 2);
     }
 
     public function test_capture_is_created_once_for_a_user_and_url(): void

@@ -7,6 +7,8 @@ use App\Models\Article;
 use App\Models\ArticleState;
 use App\Models\Capture;
 use App\Models\Feed;
+use App\Models\Tag;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -34,6 +36,40 @@ class SinoraApiController extends Controller
         RefreshFeed::dispatch($feed);
 
         return response()->json(['queued' => 1, 'feed_id' => $feed->id], 202);
+    }
+
+    /**
+     * Mark every article in a feed for offline reading.
+     *
+     * @param  Request  $request  The authenticated download request.
+     * @param  Feed  $feed  The feed whose articles should be downloaded.
+     */
+    public function downloadFeed(Request $request, Feed $feed): JsonResponse
+    {
+        $articles = Article::query()
+            ->where('feed_id', $feed->id)
+            ->with('feed:id,title')
+            ->latest('published_at')
+            ->get();
+
+        return $this->downloadArticles($request, $articles);
+    }
+
+    /**
+     * Mark every article in a tag's feeds for offline reading.
+     *
+     * @param  Request  $request  The authenticated download request.
+     * @param  Tag  $tag  The tag whose feed articles should be downloaded.
+     */
+    public function downloadTag(Request $request, Tag $tag): JsonResponse
+    {
+        $articles = Article::query()
+            ->whereHas('feed.tags', fn ($query) => $query->whereKey($tag->id))
+            ->with('feed:id,title')
+            ->latest('published_at')
+            ->get();
+
+        return $this->downloadArticles($request, $articles);
     }
 
     /**
@@ -208,6 +244,37 @@ class SinoraApiController extends Controller
             'is_read' => $state instanceof ArticleState && $state->is_read,
             'is_saved' => $state instanceof ArticleState && $state->is_saved,
             'downloaded_at' => $state instanceof ArticleState ? $state->downloaded_at : null,
+        ]);
+    }
+
+    /**
+     * Persist downloaded state for a collection and return full local-store payloads.
+     *
+     * @param  Request  $request  The authenticated download request.
+     * @param  Collection<int, Article>  $articles  Articles to mark for offline reading.
+     */
+    private function downloadArticles(Request $request, Collection $articles): JsonResponse
+    {
+        if ($articles->isEmpty()) {
+            return response()->json(['downloaded' => 0, 'articles' => []]);
+        }
+
+        $timestamp = now();
+        ArticleState::upsert(
+            $articles->map(fn (Article $article): array => [
+                'user_id' => $request->user()->id,
+                'article_id' => $article->id,
+                'downloaded_at' => $timestamp,
+                'created_at' => $timestamp,
+                'updated_at' => $timestamp,
+            ])->all(),
+            ['user_id', 'article_id'],
+            ['downloaded_at', 'updated_at'],
+        );
+
+        return response()->json([
+            'downloaded' => $articles->count(),
+            'articles' => $articles->values()->all(),
         ]);
     }
 }
