@@ -21,6 +21,11 @@ the source URL for online fallback, and queue state mutations while offline.
 The server remains the source of truth for feed content; the device is the
 source of truth for pending offline mutations until they are acknowledged.
 
+For the current JavaScript/PWA client, the local store is implemented with
+IndexedDB and uses a feed-scoped GUID key. A future native Android shell can
+replace this adapter with SQLite/Room while keeping the same article payload
+and API contract.
+
 ## Later sync slice
 
 The full sync contract still needs mutation IDs, conflict timestamps, and a
