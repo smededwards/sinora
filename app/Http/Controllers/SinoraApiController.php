@@ -12,11 +12,19 @@ use Illuminate\Http\Request;
 
 class SinoraApiController extends Controller
 {
+    /**
+     * Return the user's feeds ordered for sidebar display.
+     */
     public function feeds(): JsonResponse
     {
         return response()->json(Feed::query()->with('tags')->orderBy('title')->get());
     }
 
+    /**
+     * Return the user's article queue, optionally narrowed by reading state.
+     *
+     * @param  Request  $request  The authenticated article query request.
+     */
     public function articles(Request $request): JsonResponse
     {
         $articles = Article::query()
@@ -63,6 +71,12 @@ class SinoraApiController extends Controller
         return response()->json($articles);
     }
 
+    /**
+     * Return one article with its authenticated user's reading state.
+     *
+     * @param  Request  $request  The authenticated article request.
+     * @param  Article  $article  The article to open.
+     */
     public function article(Request $request, Article $article): JsonResponse
     {
         $article->load([
@@ -73,11 +87,21 @@ class SinoraApiController extends Controller
         return response()->json($this->articlePayload($article));
     }
 
+    /**
+     * Refresh all configured feeds and report the number of stored articles.
+     *
+     * @param  FeedRefreshService  $refresh  The feed refresh service.
+     */
     public function refresh(FeedRefreshService $refresh): JsonResponse
     {
         return response()->json(['articles' => $refresh->refresh()]);
     }
 
+    /**
+     * Queue a URL capture for the authenticated user.
+     *
+     * @param  Request  $request  The capture request containing the URL.
+     */
     public function capture(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -93,6 +117,12 @@ class SinoraApiController extends Controller
         return response()->json(['capture' => $capture], $capture->wasRecentlyCreated ? 201 : 200);
     }
 
+    /**
+     * Update the authenticated user's read and saved state for an article.
+     *
+     * @param  Request  $request  The state mutation request.
+     * @param  Article  $article  The article whose state should change.
+     */
     public function state(Request $request, Article $article): JsonResponse
     {
         $data = $request->validate([
@@ -108,6 +138,12 @@ class SinoraApiController extends Controller
         return response()->json(['article_id' => $article->id, 'state' => $state]);
     }
 
+    /**
+     * Mark an article for offline reading for the authenticated user.
+     *
+     * @param  Request  $request  The authenticated download request.
+     * @param  Article  $article  The article to download.
+     */
     public function download(Request $request, Article $article): JsonResponse
     {
         $state = ArticleState::updateOrCreate(
@@ -121,6 +157,11 @@ class SinoraApiController extends Controller
         ]);
     }
 
+    /**
+     * Return all articles marked for offline reading by the authenticated user.
+     *
+     * @param  Request  $request  The authenticated downloads request.
+     */
     public function downloads(Request $request): JsonResponse
     {
         $articles = Article::query()
@@ -134,7 +175,11 @@ class SinoraApiController extends Controller
         return response()->json($articles);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Convert an article and its user-specific state to an API payload.
+     *
+     * @return array<string, mixed> The article payload for the authenticated user.
+     */
     private function articlePayload(Article $article): array
     {
         $state = $article->states->first();

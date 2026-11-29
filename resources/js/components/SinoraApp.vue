@@ -48,6 +48,13 @@ const selectedContent = computed(() => {
     return document.body.innerHTML;
 });
 
+/**
+ * Make an authenticated JSON request to the Sinora API.
+ *
+ * @param {string} path The API path relative to /api.
+ * @param {RequestInit} options Fetch options for the request.
+ * @returns {Promise<any>} The decoded JSON response.
+ */
 async function request(path, options = {}) {
     const response = await fetch(`/api${path}`, {
         ...options,
@@ -72,6 +79,11 @@ async function request(path, options = {}) {
     return response.json();
 }
 
+/**
+ * Sign the user in and load their reading queue.
+ *
+ * @returns {Promise<void>} Resolves when authentication and initial loading finish.
+ */
 async function signIn() {
     loginError.value = '';
 
@@ -89,6 +101,9 @@ async function signIn() {
     }
 }
 
+/**
+ * Clear the local session and reset the visible reader state.
+ */
 function signOut() {
     token.value = null;
     localStorage.removeItem(tokenKey);
@@ -96,6 +111,12 @@ function signOut() {
     articles.value = [];
 }
 
+/**
+ * Load feeds and articles for the selected reading filter.
+ *
+ * @param {string} filter The API filter key to load.
+ * @returns {Promise<void>} Resolves when the reader state has been refreshed.
+ */
 async function loadReader(filter = activeFilter.value) {
     if (!token.value) {
         loading.value = false;
@@ -117,12 +138,24 @@ async function loadReader(filter = activeFilter.value) {
     }
 }
 
+/**
+ * Change the active reading filter and reload its queue.
+ *
+ * @param {string} filter The filter key selected in the sidebar.
+ * @returns {Promise<void>} Resolves when the selected queue has loaded.
+ */
 async function selectFilter(filter) {
     activeFilter.value = filter;
     selectedArticle.value = null;
     await loadReader(filter);
 }
 
+/**
+ * Load an article detail response and mark it read when opened.
+ *
+ * @param {Object} article The article currently displayed in the queue.
+ * @returns {Promise<void>} Resolves when article detail is visible.
+ */
 async function openArticle(article) {
     try {
         const data = await request(`/articles/${article.id}`);
@@ -136,6 +169,11 @@ async function openArticle(article) {
     }
 }
 
+/**
+ * Refresh all configured feeds and reload the active queue.
+ *
+ * @returns {Promise<void>} Resolves when the refresh and reload finish.
+ */
 async function refresh() {
     refreshing.value = true;
     actionMessage.value = 'Refreshing feeds…';
@@ -150,6 +188,13 @@ async function refresh() {
     }
 }
 
+/**
+ * Persist a read or saved state change for an article.
+ *
+ * @param {Object} article The article whose state should change.
+ * @param {Object} state The partial state mutation to persist.
+ * @returns {Promise<void>} Resolves when the local article state is updated.
+ */
 async function updateState(article, state) {
     try {
         await request(`/articles/${article.id}/state`, {
@@ -162,6 +207,12 @@ async function updateState(article, state) {
     }
 }
 
+/**
+ * Mark an article for offline reading.
+ *
+ * @param {Object} article The article to add to downloads.
+ * @returns {Promise<void>} Resolves when the download marker is stored.
+ */
 async function download(article) {
     try {
         const data = await request(`/articles/${article.id}/download`, { method: 'POST' });
@@ -172,6 +223,11 @@ async function download(article) {
     }
 }
 
+/**
+ * Queue the URL currently entered in the capture form.
+ *
+ * @returns {Promise<void>} Resolves when the capture has been accepted.
+ */
 async function capture() {
     if (!captureUrl.value) {
         return;

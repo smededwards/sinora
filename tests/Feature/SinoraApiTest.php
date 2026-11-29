@@ -81,6 +81,9 @@ class SinoraApiTest extends TestCase
         $this->assertDatabaseCount('captures', 1);
     }
 
+    /**
+     * Verify that an article detail response includes content, media, and state.
+     */
     public function test_article_detail_includes_feed_content_and_personal_state(): void
     {
         $user = User::factory()->create();
@@ -105,6 +108,9 @@ class SinoraApiTest extends TestCase
             ->assertJsonPath('is_saved', true);
     }
 
+    /**
+     * Verify that article filters respect the authenticated user's state.
+     */
     public function test_article_filters_only_return_matching_personal_state(): void
     {
         $user = User::factory()->create();
