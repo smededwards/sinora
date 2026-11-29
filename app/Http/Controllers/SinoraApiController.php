@@ -214,6 +214,22 @@ class SinoraApiController extends Controller
     }
 
     /**
+     * Remove an article from the authenticated user's offline download set.
+     *
+     * @param  Request  $request  The authenticated download request.
+     * @param  Article  $article  The article to remove.
+     */
+    public function removeDownload(Request $request, Article $article): JsonResponse
+    {
+        ArticleState::query()
+            ->where('user_id', $request->user()->id)
+            ->where('article_id', $article->id)
+            ->update(['downloaded_at' => null]);
+
+        return response()->json(['article_id' => $article->id, 'downloaded_at' => null]);
+    }
+
+    /**
      * Return all articles marked for offline reading by the authenticated user.
      *
      * @param  Request  $request  The authenticated downloads request.

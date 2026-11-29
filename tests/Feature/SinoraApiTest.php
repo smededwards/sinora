@@ -193,6 +193,34 @@ class SinoraApiTest extends TestCase
         $this->assertDatabaseCount('article_states', 2);
     }
 
+    /**
+     * Verify that an article can be removed from the server download set.
+     */
+    public function test_download_can_be_removed(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        $article = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'remove-one',
+            'title' => 'Remove me',
+            'url' => 'https://example.test/remove-one',
+        ]);
+
+        $this->actingAs($user, 'sanctum')->postJson("/api/articles/{$article->id}/download");
+
+        $this->actingAs($user, 'sanctum')
+            ->deleteJson("/api/articles/{$article->id}/download")
+            ->assertOk()
+            ->assertJsonPath('downloaded_at', null);
+
+        $this->assertDatabaseHas('article_states', [
+            'user_id' => $user->id,
+            'article_id' => $article->id,
+            'downloaded_at' => null,
+        ]);
+    }
+
     public function test_capture_is_created_once_for_a_user_and_url(): void
     {
         $user = User::factory()->create();
