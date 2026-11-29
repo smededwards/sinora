@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\SinoraApiController;
+use App\Http\Controllers\SyncController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
@@ -21,4 +22,6 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::patch('/articles/{article}/state', [SinoraApiController::class, 'state']);
     Route::post('/articles/{article}/download', [SinoraApiController::class, 'download']);
     Route::delete('/articles/{article}/download', [SinoraApiController::class, 'removeDownload']);
+    Route::post('/sync/push', [SyncController::class, 'push']);
+    Route::get('/sync/pull', [SyncController::class, 'pull']);
 });
