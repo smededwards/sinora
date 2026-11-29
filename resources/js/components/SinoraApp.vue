@@ -179,8 +179,7 @@ async function refresh() {
     actionMessage.value = 'Refreshing feeds…';
     try {
         await request('/refresh', { method: 'POST' });
-        await loadReader();
-        actionMessage.value = 'Feeds refreshed.';
+        actionMessage.value = 'Feed refresh queued.';
     } catch (error) {
         actionMessage.value = error.message;
     } finally {

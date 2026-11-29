@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\RefreshFeed;
 use App\Models\Article;
 use App\Models\ArticleState;
 use App\Models\Capture;
 use App\Models\Feed;
-use App\Services\FeedRefreshService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -88,13 +88,17 @@ class SinoraApiController extends Controller
     }
 
     /**
-     * Refresh all configured feeds and report the number of stored articles.
-     *
-     * @param  FeedRefreshService  $refresh  The feed refresh service.
+     * Queue refresh jobs for all configured feeds.
      */
-    public function refresh(FeedRefreshService $refresh): JsonResponse
+    public function refresh(): JsonResponse
     {
-        return response()->json(['articles' => $refresh->refresh()]);
+        $queued = 0;
+        Feed::query()->each(function (Feed $feed) use (&$queued): void {
+            RefreshFeed::dispatch($feed);
+            $queued++;
+        });
+
+        return response()->json(['queued' => $queued], 202);
     }
 
     /**

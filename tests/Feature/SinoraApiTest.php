@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\RefreshFeed;
 use App\Models\Article;
 use App\Models\Feed;
 use App\Models\User;
+use App\Services\FeedRefreshService;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class SinoraApiTest extends TestCase
@@ -53,9 +56,13 @@ class SinoraApiTest extends TestCase
         ]);
     }
 
-    public function test_refresh_stores_articles_from_a_feed(): void
+    /**
+     * Verify that the API dispatches one refresh job per configured feed.
+     */
+    public function test_refresh_queues_a_job_for_each_feed(): void
     {
         Http::preventStrayRequests();
+        Queue::fake();
         Http::fake(['https://example.test/feed.xml' => Http::response(<<<'XML'
             <rss version="2.0"><channel><title>Example</title><item>
                 <guid>one</guid><title>First article</title><link>https://example.test/one</link>
@@ -64,7 +71,25 @@ class SinoraApiTest extends TestCase
         $user = User::factory()->create();
         $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
 
-        $this->actingAs($user, 'sanctum')->postJson('/api/refresh')->assertOk()->assertJsonPath('articles', 1);
+        $this->actingAs($user, 'sanctum')->postJson('/api/refresh')->assertAccepted()->assertJsonPath('queued', 1);
+
+        Queue::assertPushed(RefreshFeed::class, fn (RefreshFeed $job): bool => $job->feed->is($feed));
+    }
+
+    /**
+     * Verify that a queued refresh job ingests feed articles.
+     */
+    public function test_refresh_job_stores_articles_from_a_feed(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['https://example.test/feed.xml' => Http::response(<<<'XML'
+            <rss version="2.0"><channel><title>Example</title><item>
+                <guid>one</guid><title>First article</title><link>https://example.test/one</link>
+            </item></channel></rss>
+            XML)]);
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+
+        (new RefreshFeed($feed))->handle(app(FeedRefreshService::class));
 
         $this->assertDatabaseHas('articles', ['feed_id' => $feed->id, 'guid' => 'one']);
         $this->assertDatabaseHas('feeds', ['id' => $feed->id, 'health_status' => 'reachable']);

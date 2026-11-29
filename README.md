@@ -30,7 +30,7 @@ The Sinora stack mirrors Effemeral’s Laravel Sail setup: PHP 8.4, MySQL 8.4, R
 
 ## Feed import
 
-Import the Inoreader OPML while skipping the five feeds that failed the initial live check:
+Import the Inoreader OPML while skipping the five feeds that failed the initial live check. Each imported feed is queued for refresh, so keep the queue worker running:
 
 ```sh
 docker compose exec laravel.test php artisan sinora:import-opml \

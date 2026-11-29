@@ -10,6 +10,7 @@
 - Add OPML import with folder-to-tag preservation and feed health tracking.
 - Add RSS/Atom parsing with feed-provided article content and featured media.
 - Add the initial Vue web Sinora shell with sign-in, feed refresh, capture, read/save state, and downloads.
+- Queue feed ingestion through the Redis worker and report refreshes as queued work.
 - Add the eight recommended feeds to the seed list.
 - Add the Android offline API contract and local Docker volume isolation.
 

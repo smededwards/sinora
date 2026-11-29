@@ -2,9 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Jobs\RefreshFeed;
 use App\Models\Feed;
 use App\Models\Tag;
-use App\Services\FeedRefreshService;
 use Illuminate\Console\Command;
 use SimpleXMLElement;
 
@@ -14,7 +14,12 @@ class ImportOpml extends Command
 
     protected $description = 'Import RSS and Atom feeds from an OPML file';
 
-    public function handle(FeedRefreshService $refresh): int
+    /**
+     * Import feed definitions and dispatch their initial refresh jobs.
+     *
+     * @return int The command exit status.
+     */
+    public function handle(): int
     {
         $opml = simplexml_load_file($this->argument('path'), SimpleXMLElement::class, LIBXML_NOCDATA);
         if (! $opml) {
@@ -43,7 +48,7 @@ class ImportOpml extends Command
 
                 $feed->tags()->syncWithoutDetaching([$tag->id]);
                 $imported++;
-                $refresh->refresh($feed);
+                RefreshFeed::dispatch($feed);
 
             }
         }
