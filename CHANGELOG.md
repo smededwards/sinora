@@ -18,10 +18,11 @@
 - Store downloaded article content and featured images locally for offline reading.
 - Add manual feed and tag downloads for offline reading.
 - Add removal controls for downloaded articles.
+- Add queued canonical article extraction with feed excerpt fallback.
 - Add authenticated pull/push sync endpoints with idempotent mutation IDs.
 - Add the eight recommended feeds to the seed list.
 - Add the Android offline API contract and local Docker volume isolation.
 
 ### Known limitations
 
-- Native Android packaging, browser extension capture, queued article ingestion, and full cross-client sync remain planned work.
+- Native Android packaging, browser extension capture, and full cross-client sync remain planned work.

@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Jobs\ExtractArticleContent;
+use App\Models\Article;
 use App\Models\Feed;
 use Illuminate\Support\Facades\Http;
 
@@ -25,8 +27,23 @@ class FeedRefreshService
                 $parsed = app(FeedParser::class)->parse($response->body());
 
                 foreach ($parsed['items'] as $item) {
-                    $feed->articles()->updateOrCreate(['guid' => $item['guid']], $item);
+                    $article = Article::query()->firstOrNew([
+                        'feed_id' => $feed->id,
+                        'guid' => $item['guid'],
+                    ]);
+                    $wasExtracted = $article->exists && $article->content_source === 'extracted';
+                    $article->fill($wasExtracted ? [...$item, 'content' => $article->content] : [
+                        ...$item,
+                        'content_source' => 'feed',
+                        'extraction_status' => 'pending',
+                        'extraction_error' => null,
+                    ]);
+                    $article->save();
                     $articles++;
+
+                    if (! $wasExtracted) {
+                        ExtractArticleContent::dispatch($article);
+                    }
                 }
 
                 $feed->update([

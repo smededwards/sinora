@@ -64,11 +64,18 @@ class SinoraApiTest extends TestCase
     {
         Http::preventStrayRequests();
         Queue::fake();
-        Http::fake(['https://example.test/feed.xml' => Http::response(<<<'XML'
+        Http::fake([
+            'https://example.test/feed.xml' => Http::response(<<<'XML'
             <rss version="2.0"><channel><title>Example</title><item>
                 <guid>one</guid><title>First article</title><link>https://example.test/one</link>
             </item></channel></rss>
-            XML)]);
+            XML),
+            'https://example.test/one' => Http::response(
+                '<html><body><main><p>'.str_repeat('Full article content. ', 30).'</p></main></body></html>',
+                200,
+                ['Content-Type' => 'text/html'],
+            ),
+        ]);
         $user = User::factory()->create();
         $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
 
@@ -121,6 +128,37 @@ class SinoraApiTest extends TestCase
 
         $this->assertDatabaseHas('articles', ['feed_id' => $feed->id, 'guid' => 'one']);
         $this->assertDatabaseHas('feeds', ['id' => $feed->id, 'health_status' => 'reachable']);
+    }
+
+    /**
+     * Verify that canonical article content replaces the feed excerpt after extraction.
+     */
+    public function test_refresh_dispatches_canonical_article_extraction(): void
+    {
+        Http::fake([
+            'https://example.test/feed.xml' => Http::response(<<<'XML'
+            <rss version="2.0"><channel><title>Example</title><item>
+                <guid>one</guid><title>First article</title><link>https://example.test/one</link>
+                <description>Feed excerpt</description>
+            </item></channel></rss>
+            XML),
+            'https://example.test/one' => Http::response(
+                '<html><body><article><h1>Full article</h1><p>'.str_repeat('Full article content. ', 30).'</p></article></body></html>',
+                200,
+                ['Content-Type' => 'text/html'],
+            ),
+        ]);
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+
+        (new RefreshFeed($feed))->handle(app(FeedRefreshService::class));
+
+        $this->assertDatabaseHas('articles', [
+            'feed_id' => $feed->id,
+            'guid' => 'one',
+            'content_source' => 'extracted',
+            'extraction_status' => 'available',
+        ]);
+        $this->assertDatabaseMissing('articles', ['content' => 'Feed excerpt']);
     }
 
     /**
