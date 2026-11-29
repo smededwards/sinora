@@ -10,4 +10,12 @@ class ExampleTest extends TestCase
     {
         $this->get('/')->assertOk();
     }
+
+    /**
+     * Verify that Android share requests open the Sinora reader shell.
+     */
+    public function test_android_share_target_loads_the_sinora_shell(): void
+    {
+        $this->get('/share?url=https%3A%2F%2Fexample.test%2Fstory')->assertOk();
+    }
 }

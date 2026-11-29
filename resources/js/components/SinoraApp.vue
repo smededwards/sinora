@@ -6,6 +6,8 @@ const token = ref(localStorage.getItem(tokenKey));
 const email = ref('sinora@example.test');
 const password = ref('password');
 const captureUrl = ref('');
+const sharedTitle = ref('');
+const sharedCapturePending = ref(false);
 const loginError = ref('');
 const actionMessage = ref('');
 const feeds = ref([]);
@@ -15,6 +17,14 @@ const refreshing = ref(false);
 const retryingFeedId = ref(null);
 const activeFilter = ref('latest');
 const selectedArticle = ref(null);
+
+const sharedParameters = new URLSearchParams(window.location.search);
+const sharedValue = sharedParameters.get('url') || sharedParameters.get('text') || '';
+if (/^https?:\/\//i.test(sharedValue)) {
+    captureUrl.value = sharedValue;
+    sharedTitle.value = sharedParameters.get('title') || '';
+    sharedCapturePending.value = true;
+}
 
 const filters = [
     { key: 'latest', label: 'Latest' },
@@ -132,10 +142,35 @@ async function loadReader(filter = activeFilter.value) {
         ]);
         feeds.value = feedData;
         articles.value = articleData;
+        await captureSharedPage();
     } catch (error) {
         actionMessage.value = error.message;
     } finally {
         loading.value = false;
+    }
+}
+
+/**
+ * Save a URL received through the Android share sheet after authentication.
+ *
+ * @returns {Promise<void>} Resolves when the shared URL is captured or no share is pending.
+ */
+async function captureSharedPage() {
+    if (!sharedCapturePending.value || !token.value) {
+        return;
+    }
+
+    try {
+        await request('/captures', {
+            method: 'POST',
+            body: JSON.stringify({ url: captureUrl.value, title: sharedTitle.value || null }),
+        });
+        sharedCapturePending.value = false;
+        captureUrl.value = '';
+        window.history.replaceState({}, '', '/');
+        actionMessage.value = 'Shared page saved to Sinora.';
+    } catch (error) {
+        actionMessage.value = error.message;
     }
 }
 
