@@ -77,6 +77,33 @@ class SinoraApiTest extends TestCase
     }
 
     /**
+     * Verify that a failed feed can be reset and queued for a targeted retry.
+     */
+    public function test_failed_feed_retry_queues_one_job(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $feed = Feed::create([
+            'title' => 'Broken feed',
+            'xml_url' => 'https://example.test/feed.xml',
+            'health_status' => 'error',
+        ]);
+        $feed->update(['failure_count' => 2, 'last_error' => 'HTTP 503']);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson("/api/feeds/{$feed->id}/refresh")
+            ->assertAccepted()
+            ->assertJson(['queued' => 1, 'feed_id' => $feed->id]);
+
+        $this->assertDatabaseHas('feeds', [
+            'id' => $feed->id,
+            'health_status' => 'pending',
+            'last_error' => null,
+        ]);
+        Queue::assertPushed(RefreshFeed::class, fn (RefreshFeed $job): bool => $job->feed->is($feed));
+    }
+
+    /**
      * Verify that a queued refresh job ingests feed articles.
      */
     public function test_refresh_job_stores_articles_from_a_feed(): void

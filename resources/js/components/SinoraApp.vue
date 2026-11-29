@@ -12,6 +12,7 @@ const feeds = ref([]);
 const articles = ref([]);
 const loading = ref(true);
 const refreshing = ref(false);
+const retryingFeedId = ref(null);
 const activeFilter = ref('latest');
 const selectedArticle = ref(null);
 
@@ -188,6 +189,26 @@ async function refresh() {
 }
 
 /**
+ * Queue a retry for one feed after a failed refresh.
+ *
+ * @param {Object} feed The feed to retry.
+ * @returns {Promise<void>} Resolves when the retry has been queued.
+ */
+async function retryFeed(feed) {
+    retryingFeedId.value = feed.id;
+    try {
+        await request(`/feeds/${feed.id}/refresh`, { method: 'POST' });
+        feed.health_status = 'pending';
+        feed.last_error = null;
+        actionMessage.value = `Refresh queued for ${feed.title}.`;
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        retryingFeedId.value = null;
+    }
+}
+
+/**
  * Persist a read or saved state change for an article.
  *
  * @param {Object} article The article whose state should change.
@@ -275,10 +296,17 @@ onMounted(loadReader);
             <section class="feed-list" aria-labelledby="feeds-heading">
                 <h2 id="feeds-heading">Feeds</h2>
                 <p v-if="loading" class="muted">Loading feeds…</p>
-                <a v-for="feed in feeds" :key="feed.id" class="feed-link" href="#latest">
-                    <span>{{ feed.title }}</span>
-                    <small>{{ feed.health_status }}</small>
-                </a>
+                    <div v-for="feed in feeds" :key="feed.id" class="feed-entry">
+                        <div class="feed-link">
+                            <span>{{ feed.title }}</span>
+                            <small :class="`feed-status feed-status-${feed.health_status}`">{{ feed.health_status }}</small>
+                        </div>
+                        <p v-if="feed.last_error" class="feed-error">{{ feed.last_error }}</p>
+                        <button v-if="feed.health_status === 'error'" class="feed-retry" type="button" :disabled="retryingFeedId === feed.id" @click="retryFeed(feed)">
+                            {{ retryingFeedId === feed.id ? 'Queueing…' : 'Retry feed' }}
+                        </button>
+                        <time v-if="feed.last_fetched_at" class="feed-fetched" :datetime="feed.last_fetched_at">Fetched {{ new Date(feed.last_fetched_at).toLocaleString() }}</time>
+                    </div>
             </section>
             <button class="quiet-button" type="button" @click="signOut">Sign out</button>
         </aside>

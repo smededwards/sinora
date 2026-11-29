@@ -11,6 +11,7 @@
 - Add RSS/Atom parsing with feed-provided article content and featured media.
 - Add the initial Vue web Sinora shell with sign-in, feed refresh, capture, read/save state, and downloads.
 - Queue feed ingestion through the Redis worker and report refreshes as queued work.
+- Add feed health details and targeted retry controls for failed feeds.
 - Add the eight recommended feeds to the seed list.
 - Add the Android offline API contract and local Docker volume isolation.
 

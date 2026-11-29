@@ -24,6 +24,16 @@ h2 { margin: 8px 0 26px; font: 500 2.5rem Georgia, serif; }
 .feed-list { margin-top: 64px; }
 .feed-list h2 { font: 600 .75rem Inter, sans-serif; text-transform: uppercase; letter-spacing: .12em; color: #66716b; }
 .feed-link { font-size: .9rem; border-bottom: 1px solid #252c2c; }
+.feed-entry { border-bottom: 1px solid #252c2c; padding: 10px 0; }
+.feed-entry .feed-link { border-bottom: 0; padding: 0; }
+.feed-status { text-transform: capitalize; }
+.feed-status-error { color: #f2a6a6; }
+.feed-status-reachable { color: #b7c56b; }
+.feed-status-pending { color: #d9b875; }
+.feed-error { margin: 5px 0; color: #f2a6a6; font-size: .75rem; line-height: 1.35; }
+.feed-retry { border: 0; padding: 0; background: transparent; color: #d7e58a; cursor: pointer; font-size: .75rem; text-decoration: underline; }
+.feed-retry:disabled { cursor: wait; opacity: .5; }
+.feed-fetched { display: block; margin-top: 5px; color: #66716b; font-size: .68rem; }
 .content-header { display: flex; justify-content: space-between; align-items: end; border-bottom: 1px solid #303636; margin-bottom: 24px; }
 .quiet-button { border: 1px solid #5f6a65; background: transparent; color: inherit; border-radius: 999px; padding: 9px 16px; }
 .article-list { list-style: none; padding: 0; margin: 0; }
