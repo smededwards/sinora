@@ -2,7 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Services\FeedRefreshService;
+use App\Jobs\RefreshFeed;
+use App\Models\Feed;
 use Illuminate\Console\Command;
 
 class RefreshFeeds extends Command
@@ -11,10 +12,17 @@ class RefreshFeeds extends Command
 
     protected $description = 'Refresh all Sinora feeds';
 
-    public function handle(FeedRefreshService $refresh): int
+    /**
+     * Dispatch one refresh job for each configured feed.
+     */
+    public function handle(): int
     {
-        $articles = $refresh->refresh();
-        $this->info("Stored {$articles} articles.");
+        $queued = 0;
+        Feed::query()->each(function (Feed $feed) use (&$queued): void {
+            RefreshFeed::dispatch($feed);
+            $queued++;
+        });
+        $this->info("Queued {$queued} feed refresh jobs.");
 
         return self::SUCCESS;
     }
