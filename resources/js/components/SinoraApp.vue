@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 
 const tokenKey = 'sinora_token';
+const captureQueueKey = 'sinora_capture_queue';
 const token = ref(localStorage.getItem(tokenKey));
 const email = ref('sinora@example.test');
 const password = ref('password');
@@ -15,6 +16,7 @@ const articles = ref([]);
 const loading = ref(true);
 const refreshing = ref(false);
 const retryingFeedId = ref(null);
+const pendingCaptureCount = ref(readCaptureQueue().length);
 const activeFilter = ref('latest');
 const selectedArticle = ref(null);
 
@@ -143,10 +145,118 @@ async function loadReader(filter = activeFilter.value) {
         feeds.value = feedData;
         articles.value = articleData;
         await captureSharedPage();
+        await flushCaptureQueue();
     } catch (error) {
         actionMessage.value = error.message;
     } finally {
         loading.value = false;
+    }
+}
+
+/**
+ * Read locally queued captures without allowing malformed storage to break the reader.
+ *
+ * @returns {Array<{url: string, title: string|null}>} Pending capture payloads.
+ */
+function readCaptureQueue() {
+    try {
+        const queue = JSON.parse(localStorage.getItem(captureQueueKey) || '[]');
+        return Array.isArray(queue) ? queue : [];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Persist the pending capture queue in local browser storage.
+ *
+ * @param {Array<{url: string, title: string|null}>} queue Pending capture payloads.
+ */
+function writeCaptureQueue(queue) {
+    localStorage.setItem(captureQueueKey, JSON.stringify(queue));
+    pendingCaptureCount.value = queue.length;
+}
+
+/**
+ * Add a capture to the local queue unless the same URL is already pending.
+ *
+ * @param {string} url The page URL to save.
+ * @param {string|null} title The optional page title.
+ */
+function queueCapture(url, title = null) {
+    const queue = readCaptureQueue();
+    if (!queue.some((capture) => capture.url === url)) {
+        queue.push({ url, title });
+        writeCaptureQueue(queue);
+    }
+}
+
+/**
+ * Identify failures that are safe to retry when connectivity returns.
+ *
+ * @param {Error} error The failed request error.
+ * @returns {boolean} Whether the failure represents unavailable connectivity.
+ */
+function isNetworkFailure(error) {
+    return navigator.onLine === false || error instanceof TypeError;
+}
+
+/**
+ * Submit a capture or queue it when the client cannot reach Sinora.
+ *
+ * @param {string} url The page URL to save.
+ * @param {string|null} title The optional page title.
+ * @returns {Promise<boolean>} Whether the capture was queued locally.
+ */
+async function submitCapture(url, title = null) {
+    try {
+        await request('/captures', {
+            method: 'POST',
+            body: JSON.stringify({ url, title }),
+        });
+        return false;
+    } catch (error) {
+        if (!isNetworkFailure(error)) {
+            throw error;
+        }
+
+        queueCapture(url, title);
+        return true;
+    }
+}
+
+/**
+ * Retry locally queued captures in insertion order after reconnecting.
+ *
+ * @returns {Promise<void>} Resolves when the queue is flushed or connectivity is unavailable.
+ */
+async function flushCaptureQueue() {
+    if (!token.value || navigator.onLine === false) {
+        return;
+    }
+
+    const queue = readCaptureQueue();
+    const hadPendingCaptures = queue.length > 0;
+    while (queue.length > 0) {
+        try {
+            await request('/captures', {
+                method: 'POST',
+                body: JSON.stringify(queue[0]),
+            });
+            queue.shift();
+            writeCaptureQueue(queue);
+        } catch (error) {
+            if (isNetworkFailure(error)) {
+                return;
+            }
+
+            actionMessage.value = error.message;
+            return;
+        }
+    }
+
+    if (hadPendingCaptures && pendingCaptureCount.value === 0) {
+        actionMessage.value = 'Offline captures synced.';
     }
 }
 
@@ -161,14 +271,11 @@ async function captureSharedPage() {
     }
 
     try {
-        await request('/captures', {
-            method: 'POST',
-            body: JSON.stringify({ url: captureUrl.value, title: sharedTitle.value || null }),
-        });
+        const queued = await submitCapture(captureUrl.value, sharedTitle.value || null);
         sharedCapturePending.value = false;
         captureUrl.value = '';
         window.history.replaceState({}, '', '/');
-        actionMessage.value = 'Shared page saved to Sinora.';
+        actionMessage.value = queued ? 'Shared page saved offline; it will sync when online.' : 'Shared page saved to Sinora.';
     } catch (error) {
         actionMessage.value = error.message;
     }
@@ -289,18 +396,25 @@ async function capture() {
     }
 
     try {
-        await request('/captures', {
-            method: 'POST',
-            body: JSON.stringify({ url: captureUrl.value }),
-        });
+        const queued = await submitCapture(captureUrl.value);
         captureUrl.value = '';
-        actionMessage.value = 'Saved to Sinora.';
+        actionMessage.value = queued ? 'Saved offline; it will sync when online.' : 'Saved to Sinora.';
     } catch (error) {
         actionMessage.value = error.message;
     }
 }
 
-onMounted(loadReader);
+/**
+ * Flush pending captures when the browser regains connectivity.
+ */
+function handleOnline() {
+    flushCaptureQueue();
+}
+
+onMounted(() => {
+    window.addEventListener('online', handleOnline);
+    loadReader();
+});
 </script>
 
 <template>
@@ -365,6 +479,7 @@ onMounted(loadReader);
                 <input id="capture-url" v-model="captureUrl" type="url" placeholder="Save a page URL…">
                 <button class="primary-button" type="submit">Save URL</button>
             </form>
+            <p v-if="pendingCaptureCount" class="status">{{ pendingCaptureCount }} capture{{ pendingCaptureCount === 1 ? '' : 's' }} waiting to sync.</p>
             <p v-if="actionMessage" class="status" role="status">{{ actionMessage }}</p>
             <article v-if="selectedArticle" class="article-reader">
                 <p class="article-source">{{ selectedArticle.feed?.title }}</p>
