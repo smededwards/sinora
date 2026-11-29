@@ -21,6 +21,22 @@ class SinoraApiController extends Controller
     }
 
     /**
+     * Queue a refresh for one feed and reset its visible failure state.
+     *
+     * @param  Feed  $feed  The feed to retry.
+     */
+    public function refreshFeed(Feed $feed): JsonResponse
+    {
+        $feed->update([
+            'health_status' => 'pending',
+            'last_error' => null,
+        ]);
+        RefreshFeed::dispatch($feed);
+
+        return response()->json(['queued' => 1, 'feed_id' => $feed->id], 202);
+    }
+
+    /**
      * Return the user's article queue, optionally narrowed by reading state.
      *
      * @param  Request  $request  The authenticated article query request.
