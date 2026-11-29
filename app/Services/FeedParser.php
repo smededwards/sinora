@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Services;
+
+use Carbon\Carbon;
+use SimpleXMLElement;
+
+class FeedParser
+{
+    /** @return array{title:string, format:string, items:list<array<string, mixed>>} */
+    public function parse(string $xml): array
+    {
+        libxml_use_internal_errors(true);
+        $feed = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NOCDATA);
+        if (! $feed) {
+            throw new \RuntimeException('Response was not valid XML.');
+        }
+
+        $isAtom = strtolower($feed->getName()) === 'feed';
+        $items = [];
+        $nodes = $isAtom ? ($feed->entry ?? []) : ($feed->channel->item ?? []);
+
+        foreach ($nodes as $item) {
+            $contentNamespace = $item->children('http://purl.org/rss/1.0/modules/content/');
+            $content = (string) ($contentNamespace->encoded ?? $item->description ?? $item->summary ?? $item->content ?? '');
+            $url = $isAtom ? $this->atomUrl($item) : (string) ($item->link ?? '');
+            $guid = (string) ($item->guid ?? $item->id ?? $url);
+            $image = $this->imageUrl($item);
+
+            if ($guid === '' || $url === '') {
+                continue;
+            }
+
+            $date = (string) ($item->pubDate ?? $item->published ?? $item->updated ?? '');
+            $items[] = [
+                'guid' => $guid,
+                'title' => trim((string) ($item->title ?? 'Untitled')),
+                'url' => $url,
+                'author' => trim((string) ($item->author->name ?? $item->author ?? $item->creator ?? '')) ?: null,
+                'content' => trim($content) ?: null,
+                'image_url' => $image,
+                'published_at' => $date ? Carbon::parse($date) : null,
+            ];
+        }
+
+        return [
+            'title' => trim((string) ($isAtom ? $feed->title : $feed->channel->title)),
+            'format' => $isAtom ? 'atom' : 'rss',
+            'items' => $items,
+        ];
+    }
+
+    private function atomUrl(SimpleXMLElement $item): string
+    {
+        foreach ($item->link as $link) {
+            $attributes = $link->attributes();
+            if ((string) ($attributes['rel'] ?? 'alternate') === 'alternate' && (string) ($attributes['href'] ?? '') !== '') {
+                return (string) $attributes['href'];
+            }
+        }
+
+        return (string) ($item->link ?? '');
+    }
+
+    private function imageUrl(SimpleXMLElement $item): ?string
+    {
+        foreach (['media', 'enclosure'] as $namespace) {
+            foreach ($item->children($namespace, true) as $node) {
+                $attributes = $node->attributes();
+                $url = (string) ($attributes['url'] ?? $attributes['href'] ?? '');
+                if ($url && (str_contains((string) ($attributes['type'] ?? ''), 'image') || $namespace === 'media')) {
+                    return $url;
+                }
+            }
+        }
+
+        return null;
+    }
+}
