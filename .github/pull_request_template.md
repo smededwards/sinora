@@ -13,11 +13,13 @@ Closes #
 ## Testing
 
 - [ ] `composer run lint:check`
-- [ ] PSR-12 formatting and repo-wide control-flow rules reviewed
+- [ ] PSR-12 formatting and repository control-flow rules reviewed
 - [ ] Custom JavaScript and CSS are in dedicated Vite-managed files, not inline in Blade
-- [ ] Comments and multiline PHPDoc follow the repository documentation standards
+- [ ] New or modified custom code uses multiline docblocks where documentation is needed
+- [ ] Single-line comments use `//` on their own line and explain a non-obvious decision
 - [ ] `composer run analyse`
 - [ ] `php artisan test`
+- [ ] `npm run build`
 - [ ] Ponytail review completed and actionable findings addressed
 - [ ] Other verification: <!-- describe if applicable -->
 

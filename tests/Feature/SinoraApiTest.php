@@ -80,4 +80,56 @@ class SinoraApiTest extends TestCase
 
         $this->assertDatabaseCount('captures', 1);
     }
+
+    /**
+     * Verify that an article detail response includes content, media, and state.
+     */
+    public function test_article_detail_includes_feed_content_and_personal_state(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        $article = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'detail-one',
+            'title' => 'A detailed article',
+            'url' => 'https://example.test/detail-one',
+            'content' => '<p>Read this inside Sinora.</p>',
+            'image_url' => 'https://example.test/image.jpg',
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->patchJson("/api/articles/{$article->id}/state", ['is_saved' => true]);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson("/api/articles/{$article->id}")
+            ->assertOk()
+            ->assertJsonPath('content', '<p>Read this inside Sinora.</p>')
+            ->assertJsonPath('image_url', 'https://example.test/image.jpg')
+            ->assertJsonPath('is_saved', true);
+    }
+
+    /**
+     * Verify that article filters respect the authenticated user's state.
+     */
+    public function test_article_filters_only_return_matching_personal_state(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        $saved = Article::create(['feed_id' => $feed->id, 'guid' => 'saved', 'title' => 'Saved', 'url' => 'https://example.test/saved']);
+        $unread = Article::create(['feed_id' => $feed->id, 'guid' => 'unread', 'title' => 'Unread', 'url' => 'https://example.test/unread']);
+        $this->actingAs($user, 'sanctum')->patchJson("/api/articles/{$saved->id}/state", ['is_saved' => true]);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/articles?filter=saved')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $saved->id);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/articles?filter=unread')
+            ->assertOk()
+            ->assertJsonCount(2)
+            ->assertJsonFragment(['id' => $saved->id])
+            ->assertJsonFragment(['id' => $unread->id]);
+    }
 }

@@ -11,6 +11,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::delete('/logout', [AuthController::class, 'logout']);
     Route::get('/feeds', [SinoraApiController::class, 'feeds']);
     Route::get('/articles', [SinoraApiController::class, 'articles']);
+    Route::get('/articles/{article}', [SinoraApiController::class, 'article']);
     Route::post('/refresh', [SinoraApiController::class, 'refresh']);
     Route::post('/captures', [SinoraApiController::class, 'capture']);
     Route::get('/downloads', [SinoraApiController::class, 'downloads']);

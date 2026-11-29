@@ -38,6 +38,13 @@ Add `127.0.0.1 app.sinora.local` to `/etc/hosts` and do not commit `.env` or loc
 - Update `TASKS.md` and `CHANGELOG.md` when a task changes project status or user-facing behaviour.
 - Run `composer run lint:check`, `composer run analyse`, `php artisan test`, and `npm run build` before handoff.
 
+## Code documentation
+
+- All new or modified custom code must use multiline docblocks where documentation is needed.
+- Public PHP classes and methods, non-obvious private methods, complex array shapes, JavaScript functions with non-obvious contracts, and meaningful extension points require useful docblocks with `@param`, `@return`, `@throws`, or shape annotations where applicable.
+- Single-line comments must use `//` on their own line directly above the code they explain.
+- Do not use trailing comments, single-line block comments, or comments that merely restate the code.
+
 ## Current priorities
 
 The foundation slice is in place. The next work is authentication, real feed refresh scheduling, read/save state, browser capture, Android share handling, offline downloads, and cross-client synchronisation.
