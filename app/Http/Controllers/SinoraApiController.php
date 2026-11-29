@@ -21,6 +21,32 @@ class SinoraApiController extends Controller
     {
         $articles = Article::query()
             ->with(['feed:id,title', 'states' => fn ($query) => $query->where('user_id', $request->user()->id)])
+            ->when(in_array($request->string('filter')->value(), ['saved', 'downloads', 'read', 'unread'], true), function ($query) use ($request): void {
+                $filter = $request->string('filter')->value();
+                if ($filter === 'unread') {
+                    $query->where(function ($articleQuery) use ($request): void {
+                        $articleQuery
+                            ->whereDoesntHave('states', fn ($stateQuery) => $stateQuery->where('user_id', $request->user()->id))
+                            ->orWhereHas('states', fn ($stateQuery) => $stateQuery
+                                ->where('user_id', $request->user()->id)
+                                ->where('is_read', false));
+                    });
+
+                    return;
+                }
+
+                $query->whereHas('states', function ($stateQuery) use ($request, $filter): void {
+                    $stateQuery->where('user_id', $request->user()->id);
+
+                    if ($filter === 'saved') {
+                        $stateQuery->where('is_saved', true);
+                    } elseif ($filter === 'downloads') {
+                        $stateQuery->whereNotNull('downloaded_at');
+                    } else {
+                        $stateQuery->where('is_read', true);
+                    }
+                });
+            })
             ->latest('published_at')
             ->limit(min($request->integer('limit', 50), 100))
             ->get()
@@ -35,6 +61,16 @@ class SinoraApiController extends Controller
             });
 
         return response()->json($articles);
+    }
+
+    public function article(Request $request, Article $article): JsonResponse
+    {
+        $article->load([
+            'feed:id,title',
+            'states' => fn ($query) => $query->where('user_id', $request->user()->id),
+        ]);
+
+        return response()->json($this->articlePayload($article));
     }
 
     public function refresh(FeedRefreshService $refresh): JsonResponse
@@ -96,5 +132,17 @@ class SinoraApiController extends Controller
             ->get();
 
         return response()->json($articles);
+    }
+
+    /** @return array<string, mixed> */
+    private function articlePayload(Article $article): array
+    {
+        $state = $article->states->first();
+
+        return array_merge($article->makeHidden('states')->toArray(), [
+            'is_read' => $state instanceof ArticleState && $state->is_read,
+            'is_saved' => $state instanceof ArticleState && $state->is_saved,
+            'downloaded_at' => $state instanceof ArticleState ? $state->downloaded_at : null,
+        ]);
     }
 }

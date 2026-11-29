@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 const tokenKey = 'sinora_token';
 const token = ref(localStorage.getItem(tokenKey));
@@ -12,6 +12,41 @@ const feeds = ref([]);
 const articles = ref([]);
 const loading = ref(true);
 const refreshing = ref(false);
+const activeFilter = ref('latest');
+const selectedArticle = ref(null);
+
+const filters = [
+    { key: 'latest', label: 'Latest' },
+    { key: 'saved', label: 'Saved' },
+    { key: 'downloads', label: 'Downloads' },
+    { key: 'unread', label: 'Unread' },
+];
+
+const selectedContent = computed(() => {
+    if (!selectedArticle.value?.content) {
+        return '<p>This feed did not provide article content. Open the source to continue reading.</p>';
+    }
+
+    const document = new DOMParser().parseFromString(selectedArticle.value.content, 'text/html');
+    document.querySelectorAll('script, style, iframe, object, embed, form').forEach((element) => element.remove());
+    document.querySelectorAll('*').forEach((element) => {
+        [...element.attributes].forEach((attribute) => {
+            if (attribute.name.toLowerCase().startsWith('on')) {
+                element.removeAttribute(attribute.name);
+            }
+        });
+    });
+    document.querySelectorAll('a').forEach((link) => {
+        const href = link.getAttribute('href') || '';
+        if (!/^https?:\/\//i.test(href)) {
+            link.removeAttribute('href');
+        }
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noreferrer');
+    });
+
+    return document.body.innerHTML;
+});
 
 async function request(path, options = {}) {
     const response = await fetch(`/api${path}`, {
@@ -61,7 +96,7 @@ function signOut() {
     articles.value = [];
 }
 
-async function loadReader() {
+async function loadReader(filter = activeFilter.value) {
     if (!token.value) {
         loading.value = false;
         return;
@@ -71,7 +106,7 @@ async function loadReader() {
     try {
         const [feedData, articleData] = await Promise.all([
             request('/feeds'),
-            request('/articles'),
+            request(`/articles${filter === 'latest' ? '' : `?filter=${filter}`}`),
         ]);
         feeds.value = feedData;
         articles.value = articleData;
@@ -79,6 +114,25 @@ async function loadReader() {
         actionMessage.value = error.message;
     } finally {
         loading.value = false;
+    }
+}
+
+async function selectFilter(filter) {
+    activeFilter.value = filter;
+    selectedArticle.value = null;
+    await loadReader(filter);
+}
+
+async function openArticle(article) {
+    try {
+        const data = await request(`/articles/${article.id}`);
+        selectedArticle.value = data;
+        if (!data.is_read) {
+            await updateState(article, { is_read: true });
+            selectedArticle.value.is_read = true;
+        }
+    } catch (error) {
+        actionMessage.value = error.message;
     }
 }
 
@@ -159,9 +213,9 @@ onMounted(loadReader);
             <p class="eyebrow">Personal reader</p>
             <h1>Sinora</h1>
             <nav aria-label="Sinora sections">
-                <a class="nav-link active" href="#latest">Latest <span>{{ articles.length }}</span></a>
-                <a class="nav-link" href="#saved">Saved</a>
-                <a class="nav-link" href="#downloads">Downloads</a>
+                <a v-for="filter in filters" :key="filter.key" class="nav-link" :class="{ active: activeFilter === filter.key }" href="#latest" @click.prevent="selectFilter(filter.key)">
+                    {{ filter.label }} <span v-if="filter.key === 'latest'">{{ articles.length }}</span>
+                </a>
             </nav>
             <section class="feed-list" aria-labelledby="feeds-heading">
                 <h2 id="feeds-heading">Feeds</h2>
@@ -175,27 +229,40 @@ onMounted(loadReader);
         </aside>
         <section id="latest" class="content" aria-labelledby="latest-heading">
             <header class="content-header">
-                <div>
+                <div v-if="!selectedArticle">
                     <p class="eyebrow">Your reading queue</p>
-                    <h2 id="latest-heading">Latest articles</h2>
+                    <h2 id="latest-heading">{{ filters.find((filter) => filter.key === activeFilter)?.label }} articles</h2>
+                </div>
+                <div v-else>
+                    <button class="back-button" type="button" @click="selectedArticle = null">← Back to queue</button>
+                    <p class="eyebrow">{{ selectedArticle.feed?.title }}</p>
+                    <h2 id="latest-heading">Reading article</h2>
                 </div>
                 <button class="quiet-button" type="button" :disabled="refreshing" @click="refresh">
                     {{ refreshing ? 'Refreshing…' : 'Refresh' }}
                 </button>
             </header>
-            <form class="capture-form" @submit.prevent="capture">
+            <form v-if="!selectedArticle" class="capture-form" @submit.prevent="capture">
                 <label class="sr-only" for="capture-url">Save a URL to Sinora</label>
                 <input id="capture-url" v-model="captureUrl" type="url" placeholder="Save a page URL…">
                 <button class="primary-button" type="submit">Save URL</button>
             </form>
             <p v-if="actionMessage" class="status" role="status">{{ actionMessage }}</p>
-            <p v-if="loading" class="empty-state">Loading your feeds…</p>
-            <p v-else-if="articles.length === 0" class="empty-state">No articles yet. Refresh your feeds or save a page to Sinora.</p>
+            <article v-if="selectedArticle" class="article-reader">
+                <p class="article-source">{{ selectedArticle.feed?.title }}</p>
+                <h3>{{ selectedArticle.title }}</h3>
+                <p class="article-meta">{{ selectedArticle.author || 'Unknown author' }}</p>
+                <img v-if="selectedArticle.image_url" class="reader-image" :src="selectedArticle.image_url" alt="">
+                <div class="article-content" v-html="selectedContent"></div>
+                <a class="source-link" :href="selectedArticle.url" target="_blank" rel="noreferrer">Read the original article ↗</a>
+            </article>
+            <p v-else-if="loading" class="empty-state">Loading your feeds…</p>
+            <p v-else-if="articles.length === 0" class="empty-state">No articles in this view. Refresh your feeds or save a page to Sinora.</p>
             <ul v-else class="article-list">
                 <li v-for="article in articles" :key="article.id" class="article-card" :class="{ 'is-read': article.is_read }">
                     <div>
                         <p class="article-source">{{ article.feed?.title }}</p>
-                        <h3><a :href="article.url" target="_blank" rel="noreferrer" @click="updateState(article, { is_read: true })">{{ article.title }}</a></h3>
+                        <h3><button class="article-title" type="button" @click="openArticle(article)">{{ article.title }}</button></h3>
                         <p class="article-meta">{{ article.author || 'Unknown author' }}</p>
                         <div class="article-actions">
                             <button class="quiet-button" type="button" @click="updateState(article, { is_read: !article.is_read })">
