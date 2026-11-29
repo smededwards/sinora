@@ -17,6 +17,8 @@ const articles = ref([]);
 const loading = ref(true);
 const refreshing = ref(false);
 const retryingFeedId = ref(null);
+const downloadingFeedId = ref(null);
+const downloadingTagId = ref(null);
 const pendingCaptureCount = ref(readCaptureQueue().length);
 const activeFilter = ref('latest');
 const selectedArticle = ref(null);
@@ -35,6 +37,10 @@ const filters = [
     { key: 'downloads', label: 'Downloads' },
     { key: 'unread', label: 'Unread' },
 ];
+
+const tags = computed(() => feeds.value
+    .flatMap((feed) => feed.tags || [])
+    .reduce((uniqueTags, tag) => uniqueTags.some((item) => item.id === tag.id) ? uniqueTags : [...uniqueTags, tag], []));
 
 const selectedContent = computed(() => {
     if (!selectedArticle.value?.content) {
@@ -354,6 +360,60 @@ async function retryFeed(feed) {
 }
 
 /**
+ * Download every article currently available in one feed.
+ *
+ * @param {Object} feed The feed whose articles should be stored locally.
+ * @returns {Promise<void>} Resolves when the feed download is complete.
+ */
+async function downloadFeed(feed) {
+    if (navigator.onLine === false) {
+        actionMessage.value = 'Connect to Sinora before downloading a feed.';
+        return;
+    }
+
+    downloadingFeedId.value = feed.id;
+    try {
+        const data = await request(`/feeds/${feed.id}/download`, { method: 'POST' });
+        await Promise.all(data.articles.map((article) => saveOfflineArticle(article)));
+        actionMessage.value = `${data.downloaded} article${data.downloaded === 1 ? '' : 's'} downloaded from ${feed.title}.`;
+        if (activeFilter.value === 'downloads') {
+            await loadReader('downloads');
+        }
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        downloadingFeedId.value = null;
+    }
+}
+
+/**
+ * Download every article belonging to a tag's feeds.
+ *
+ * @param {Object} tag The tag whose articles should be stored locally.
+ * @returns {Promise<void>} Resolves when the tag download is complete.
+ */
+async function downloadTag(tag) {
+    if (navigator.onLine === false) {
+        actionMessage.value = 'Connect to Sinora before downloading a tag.';
+        return;
+    }
+
+    downloadingTagId.value = tag.id;
+    try {
+        const data = await request(`/tags/${tag.id}/download`, { method: 'POST' });
+        await Promise.all(data.articles.map((article) => saveOfflineArticle(article)));
+        actionMessage.value = `${data.downloaded} article${data.downloaded === 1 ? '' : 's'} downloaded for ${tag.name}.`;
+        if (activeFilter.value === 'downloads') {
+            await loadReader('downloads');
+        }
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        downloadingTagId.value = null;
+    }
+}
+
+/**
  * Persist a read or saved state change for an article.
  *
  * @param {Object} article The article whose state should change.
@@ -465,8 +525,20 @@ onMounted(() => {
                         <button v-if="feed.health_status === 'error'" class="feed-retry" type="button" :disabled="retryingFeedId === feed.id" @click="retryFeed(feed)">
                             {{ retryingFeedId === feed.id ? 'Queueing…' : 'Retry feed' }}
                         </button>
+                        <button class="feed-download" type="button" :disabled="downloadingFeedId === feed.id" @click="downloadFeed(feed)">
+                            {{ downloadingFeedId === feed.id ? 'Downloading…' : 'Download feed' }}
+                        </button>
                         <time v-if="feed.last_fetched_at" class="feed-fetched" :datetime="feed.last_fetched_at">Fetched {{ new Date(feed.last_fetched_at).toLocaleString() }}</time>
                     </div>
+            </section>
+            <section v-if="tags.length" class="feed-list" aria-labelledby="tags-heading">
+                <h2 id="tags-heading">Tags</h2>
+                <div v-for="tag in tags" :key="tag.id" class="feed-entry">
+                    <div class="feed-link"><span>{{ tag.name }}</span></div>
+                    <button class="feed-download" type="button" :disabled="downloadingTagId === tag.id" @click="downloadTag(tag)">
+                        {{ downloadingTagId === tag.id ? 'Downloading…' : 'Download tag' }}
+                    </button>
+                </div>
             </section>
             <button class="quiet-button" type="button" @click="signOut">Sign out</button>
         </aside>
