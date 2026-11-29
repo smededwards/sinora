@@ -15,6 +15,7 @@
 - Add a Manifest V3 browser extension for saving the active page to Sinora.
 - Add an installable PWA share target for saving URLs from Android browsers.
 - Queue capture requests locally while the client is offline and sync them on reconnect.
+- Store downloaded article content and featured images locally for offline reading.
 - Add the eight recommended feeds to the seed list.
 - Add the Android offline API contract and local Docker volume isolation.
 

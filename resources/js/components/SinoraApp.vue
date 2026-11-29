@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
+import { listOfflineArticles, saveOfflineArticle } from '../offlineStore';
 
 const tokenKey = 'sinora_token';
 const captureQueueKey = 'sinora_capture_queue';
@@ -139,8 +140,10 @@ async function loadReader(filter = activeFilter.value) {
     loading.value = true;
     try {
         const [feedData, articleData] = await Promise.all([
-            request('/feeds'),
-            request(`/articles${filter === 'latest' ? '' : `?filter=${filter}`}`),
+            navigator.onLine ? request('/feeds') : Promise.resolve(feeds.value),
+            filter === 'downloads' && navigator.onLine === false
+                ? listOfflineArticles()
+                : request(`/articles${filter === 'latest' ? '' : `?filter=${filter}`}`),
         ]);
         feeds.value = feedData;
         articles.value = articleData;
@@ -301,7 +304,7 @@ async function selectFilter(filter) {
  */
 async function openArticle(article) {
     try {
-        const data = await request(`/articles/${article.id}`);
+        const data = navigator.onLine ? await request(`/articles/${article.id}`) : article;
         selectedArticle.value = data;
         if (!data.is_read) {
             await updateState(article, { is_read: true });
@@ -377,9 +380,17 @@ async function updateState(article, state) {
  */
 async function download(article) {
     try {
+        if (navigator.onLine === false) {
+            article.downloaded_at = new Date().toISOString();
+            await saveOfflineArticle(article);
+            actionMessage.value = 'Article saved locally for offline reading.';
+            return;
+        }
+
         const data = await request(`/articles/${article.id}/download`, { method: 'POST' });
+        await saveOfflineArticle(data.article);
         article.downloaded_at = data.downloaded_at;
-        actionMessage.value = 'Article marked for offline reading.';
+        actionMessage.value = 'Article downloaded for offline reading.';
     } catch (error) {
         actionMessage.value = error.message;
     }

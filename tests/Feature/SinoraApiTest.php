@@ -122,6 +122,34 @@ class SinoraApiTest extends TestCase
         $this->assertDatabaseHas('feeds', ['id' => $feed->id, 'health_status' => 'reachable']);
     }
 
+    /**
+     * Verify that downloading an article returns the content required for local storage.
+     */
+    public function test_download_returns_article_content_and_featured_image(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        $article = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'download-one',
+            'title' => 'Downloadable article',
+            'url' => 'https://example.test/download-one',
+            'content' => '<p>Offline content.</p>',
+            'image_url' => 'https://example.test/offline.jpg',
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson("/api/articles/{$article->id}/download")
+            ->assertOk()
+            ->assertJsonPath('article.content', '<p>Offline content.</p>')
+            ->assertJsonPath('article.image_url', 'https://example.test/offline.jpg');
+
+        $this->assertDatabaseHas('article_states', [
+            'user_id' => $user->id,
+            'article_id' => $article->id,
+        ]);
+    }
+
     public function test_capture_is_created_once_for_a_user_and_url(): void
     {
         $user = User::factory()->create();
