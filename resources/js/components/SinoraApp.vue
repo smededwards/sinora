@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { listOfflineArticles, removeOfflineArticle, saveOfflineArticle } from '../offlineStore';
 
 const tokenKey = 'sinora_token';
@@ -349,6 +349,8 @@ async function openArticle(article) {
     try {
         const data = navigator.onLine ? await request(`/articles/${article.id}`) : article;
         selectedArticle.value = data;
+        await nextTick();
+        document.getElementById('latest')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         if (!data.is_read) {
             await updateState(article, { is_read: true });
             selectedArticle.value.is_read = true;
