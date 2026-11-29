@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Sinora extension settings</title>
+        <link rel="stylesheet" href="options.css">
+    </head>
+    <body>
+        <main>
+            <p class="eyebrow">Sinora Save</p>
+            <h1>Extension settings</h1>
+            <p>Use a personal access token from Sinora. The token is stored only in local browser extension storage and sent only to your configured Sinora URL.</p>
+            <form id="settings-form">
+                <label for="app-url">Sinora URL</label>
+                <input id="app-url" name="app-url" type="url" value="https://app.sinora.local" required>
+                <label for="token">Personal access token</label>
+                <input id="token" name="token" type="password" autocomplete="off" required>
+                <button class="primary-button" type="submit">Save settings</button>
+                <p id="status" class="status" role="status"></p>
+            </form>
+        </main>
+        <script src="options.js"></script>
+    </body>
+</html>
