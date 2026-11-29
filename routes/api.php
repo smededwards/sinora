@@ -16,6 +16,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/tags/{tag}/download', [SinoraApiController::class, 'downloadTag']);
     Route::get('/articles', [SinoraApiController::class, 'articles']);
     Route::get('/articles/{article}', [SinoraApiController::class, 'article']);
+    Route::post('/articles/{article}/extract', [SinoraApiController::class, 'extract']);
     Route::post('/refresh', [SinoraApiController::class, 'refresh']);
     Route::post('/captures', [SinoraApiController::class, 'capture']);
     Route::get('/downloads', [SinoraApiController::class, 'downloads']);

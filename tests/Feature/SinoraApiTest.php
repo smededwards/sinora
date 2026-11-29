@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ExtractArticleContent;
 use App\Jobs\RefreshFeed;
 use App\Models\Article;
 use App\Models\Feed;
@@ -55,6 +56,38 @@ class SinoraApiTest extends TestCase
             'is_read' => true,
             'is_saved' => true,
         ]);
+    }
+
+    /**
+     * Verify that a failed article extraction can be retried independently.
+     */
+    public function test_article_extraction_can_be_retried(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        $article = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'retry-one',
+            'title' => 'Retry article',
+            'url' => 'https://example.test/retry-one',
+            'content' => '<p>Feed excerpt</p>',
+            'content_source' => 'feed',
+            'extraction_status' => 'failed',
+            'extraction_error' => 'HTTP 403 while fetching the article.',
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson("/api/articles/{$article->id}/extract")
+            ->assertAccepted()
+            ->assertJson(['article_id' => $article->id, 'extraction_status' => 'pending']);
+
+        $this->assertDatabaseHas('articles', [
+            'id' => $article->id,
+            'extraction_status' => 'pending',
+            'extraction_error' => null,
+        ]);
+        Queue::assertPushed(ExtractArticleContent::class, fn (ExtractArticleContent $job): bool => $job->article->is($article));
     }
 
     /**

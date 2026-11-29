@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\ExtractArticleContent;
 use App\Jobs\RefreshFeed;
 use App\Models\Article;
 use App\Models\ArticleState;
@@ -137,6 +138,25 @@ class SinoraApiController extends Controller
         ]);
 
         return response()->json($this->articlePayload($article));
+    }
+
+    /**
+     * Queue canonical content extraction for one article.
+     *
+     * @param  Article  $article  The article whose source page should be retried.
+     */
+    public function extract(Article $article): JsonResponse
+    {
+        $article->update([
+            'extraction_status' => 'pending',
+            'extraction_error' => null,
+        ]);
+        ExtractArticleContent::dispatch($article);
+
+        return response()->json([
+            'article_id' => $article->id,
+            'extraction_status' => 'pending',
+        ], 202);
     }
 
     /**
