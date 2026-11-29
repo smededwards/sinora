@@ -104,5 +104,7 @@ networks:
 volumes:
     sinora-mysql:
         driver: local
+        name: sinora-app-mysql
     sinora-redis:
         driver: local
+        name: sinora-app-redis
