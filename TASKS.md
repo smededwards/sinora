@@ -24,6 +24,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [x] Add article detail view using feed-provided content only.
 - [x] Extract readable article content from canonical URLs with a feed excerpt fallback.
 - [x] Show extraction state and allow an independent article extraction retry.
+- [x] Search titles, feeds, authors, and article content.
 - [x] Add feed health and failed-refresh controls.
 
 ## v0.3.0 Capture

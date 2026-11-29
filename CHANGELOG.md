@@ -20,6 +20,7 @@
 - Add removal controls for downloaded articles.
 - Add queued canonical article extraction with feed excerpt fallback.
 - Add extraction status and manual retry controls for article pages.
+- Add article search across feed metadata and readable content.
 - Add authenticated pull/push sync endpoints with idempotent mutation IDs.
 - Add the eight recommended feeds to the seed list.
 - Add the Android offline API contract and local Docker volume isolation.

@@ -59,6 +59,40 @@ class SinoraApiTest extends TestCase
     }
 
     /**
+     * Verify that article search matches extracted content and feed metadata.
+     */
+    public function test_article_search_matches_content_and_feed_metadata(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Technology Weekly', 'xml_url' => 'https://example.test/feed.xml']);
+        $matching = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'search-one',
+            'title' => 'A quiet headline',
+            'url' => 'https://example.test/search-one',
+            'content' => '<p>Readable content about observability.</p>',
+        ]);
+        Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'search-two',
+            'title' => 'Another headline',
+            'url' => 'https://example.test/search-two',
+            'content' => '<p>Nothing relevant here.</p>',
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/articles?q=observability')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $matching->id);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/articles?q=Technology')
+            ->assertOk()
+            ->assertJsonCount(2);
+    }
+
+    /**
      * Verify that a failed article extraction can be retried independently.
      */
     public function test_article_extraction_can_be_retried(): void
