@@ -9,10 +9,10 @@
 - Add shared Traefik HTTPS routing for `app.sinora.local`.
 - Add OPML import with folder-to-tag preservation and feed health tracking.
 - Add RSS/Atom parsing with feed-provided article content and featured media.
-- Add the initial Vue web Sinora shell.
+- Add the initial Vue web Sinora shell with sign-in, feed refresh, capture, read/save state, and downloads.
 - Add the eight recommended feeds to the seed list.
+- Add the Android offline API contract and local Docker volume isolation.
 
 ### Known limitations
 
-- Authentication, Android packaging, browser capture, offline downloads, and cross-client sync remain planned work.
-- Docker URL verification is pending because the local Docker daemon was unavailable during setup.
+- Native Android packaging, browser extension capture, queued article ingestion, and full cross-client sync remain planned work.
