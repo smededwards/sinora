@@ -27,8 +27,12 @@ class OutboundUrlPolicy
             throw new InvalidArgumentException('Only HTTP and HTTPS URLs can be requested.');
         }
 
-        if (isset($parts['user'], $parts['pass']) || ! isset($parts['host']) || $parts['host'] === '') {
+        if (array_key_exists('user', $parts) || array_key_exists('pass', $parts) || ! isset($parts['host']) || $parts['host'] === '') {
             throw new InvalidArgumentException('The URL must contain a public host without credentials.');
+        }
+
+        if (isset($parts['port']) && ! in_array($parts['port'], [80, 443], true)) {
+            throw new InvalidArgumentException('The URL must use the standard HTTP or HTTPS port.');
         }
 
         $host = strtolower((string) $parts['host']);

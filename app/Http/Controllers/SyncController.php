@@ -6,14 +6,23 @@ use App\Models\Article;
 use App\Models\ArticleState;
 use App\Models\Capture;
 use App\Models\SyncMutation;
+use App\Services\OutboundUrlPolicy;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 class SyncController extends Controller
 {
+    /**
+     * Create the synchronisation controller.
+     *
+     * @param  OutboundUrlPolicy  $urlPolicy  The server-side URL safety policy.
+     */
+    public function __construct(private OutboundUrlPolicy $urlPolicy) {}
+
     /**
      * Apply client mutations exactly once for the authenticated user.
      *
@@ -164,6 +173,12 @@ class SyncController extends Controller
         $url = $payload['url'] ?? null;
         if (! is_string($url) || filter_var($url, FILTER_VALIDATE_URL) === false) {
             throw ValidationException::withMessages(['mutations' => 'Capture mutations require a valid URL.']);
+        }
+
+        try {
+            $this->urlPolicy->assertAllowed($url);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['mutations' => $exception->getMessage()]);
         }
 
         Capture::updateOrCreate(

@@ -125,6 +125,28 @@ class SyncApiTest extends TestCase
     }
 
     /**
+     * Verify that offline capture mutations cannot store private destinations.
+     */
+    public function test_sync_push_rejects_private_capture_urls(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/sync/push', [
+                'mutations' => [[
+                    'id' => 'private-capture',
+                    'type' => 'capture',
+                    'payload' => ['url' => 'http://127.0.0.1/story'],
+                ]],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('mutations');
+
+        $this->assertDatabaseCount('captures', 0);
+        $this->assertDatabaseCount('sync_mutations', 0);
+    }
+
+    /**
      * Verify that pull returns the authenticated user's changed state and captures.
      */
     public function test_sync_pull_returns_changed_user_state_and_cursor(): void

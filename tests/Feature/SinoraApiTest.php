@@ -408,6 +408,38 @@ class SinoraApiTest extends TestCase
     }
 
     /**
+     * Verify that captures cannot store private network destinations.
+     */
+    public function test_capture_rejects_private_network_urls(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/captures', ['url' => 'http://127.0.0.1:8080/story'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('url');
+
+        $this->assertDatabaseCount('captures', 0);
+    }
+
+    /**
+     * Verify that captures reject credentials and non-standard ports.
+     */
+    public function test_capture_rejects_unsafe_url_variants(): void
+    {
+        $user = User::factory()->create();
+
+        foreach (['https://user:pass@example.test/story', 'https://example.test:8443/story'] as $url) {
+            $this->actingAs($user, 'sanctum')
+                ->postJson('/api/captures', ['url' => $url])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('url');
+        }
+
+        $this->assertDatabaseCount('captures', 0);
+    }
+
+    /**
      * Verify that an article detail response includes content, media, and state.
      */
     public function test_article_detail_includes_feed_content_and_personal_state(): void
