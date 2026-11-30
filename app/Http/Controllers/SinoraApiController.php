@@ -9,6 +9,7 @@ use App\Models\ArticleState;
 use App\Models\Capture;
 use App\Models\Feed;
 use App\Models\Tag;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,13 +48,9 @@ class SinoraApiController extends Controller
      */
     public function downloadFeed(Request $request, Feed $feed): JsonResponse
     {
-        $articles = Article::query()
+        return $this->downloadPage($request, Article::query()
             ->where('feed_id', $feed->id)
-            ->with('feed:id,title')
-            ->latest('published_at')
-            ->get();
-
-        return $this->downloadArticles($request, $articles);
+        );
     }
 
     /**
@@ -64,13 +61,9 @@ class SinoraApiController extends Controller
      */
     public function downloadTag(Request $request, Tag $tag): JsonResponse
     {
-        $articles = Article::query()
+        return $this->downloadPage($request, Article::query()
             ->whereHas('feed.tags', fn ($query) => $query->whereKey($tag->id))
-            ->with('feed:id,title')
-            ->latest('published_at')
-            ->get();
-
-        return $this->downloadArticles($request, $articles);
+        );
     }
 
     /**
@@ -268,15 +261,18 @@ class SinoraApiController extends Controller
      */
     public function downloads(Request $request): JsonResponse
     {
-        $articles = Article::query()
+        $page = Article::query()
             ->whereHas('states', fn ($query) => $query
                 ->where('user_id', $request->user()->id)
                 ->whereNotNull('downloaded_at'))
             ->with('feed:id,title')
-            ->latest('published_at')
-            ->get();
+            ->orderByDesc('id')
+            ->cursorPaginate($this->downloadLimit($request), ['*'], 'cursor');
 
-        return response()->json($articles);
+        return response()->json([
+            'articles' => $page->items(),
+            'next_cursor' => $page->nextCursor()?->encode(),
+        ]);
     }
 
     /**
@@ -296,15 +292,32 @@ class SinoraApiController extends Controller
     }
 
     /**
-     * Persist downloaded state for a collection and return full local-store payloads.
+     * Return one bounded download page for a feed or tag query.
+     *
+     * @param  Request  $request  The authenticated download request.
+     * @param  Builder<Article>  $query  The article collection query.
+     */
+    private function downloadPage(Request $request, Builder $query): JsonResponse
+    {
+        $page = $query
+            ->with('feed:id,title')
+            ->orderByDesc('id')
+            ->cursorPaginate($this->downloadLimit($request), ['*'], 'cursor');
+
+        return $this->downloadArticles($request, $page->getCollection(), $page->nextCursor()?->encode());
+    }
+
+    /**
+     * Persist downloaded state for one bounded page and return its local-store payloads.
      *
      * @param  Request  $request  The authenticated download request.
      * @param  Collection<int, Article>  $articles  Articles to mark for offline reading.
+     * @param  string|null  $nextCursor  Cursor for the next download page.
      */
-    private function downloadArticles(Request $request, Collection $articles): JsonResponse
+    private function downloadArticles(Request $request, Collection $articles, ?string $nextCursor): JsonResponse
     {
         if ($articles->isEmpty()) {
-            return response()->json(['downloaded' => 0, 'articles' => []]);
+            return response()->json(['downloaded' => 0, 'articles' => [], 'next_cursor' => null]);
         }
 
         $timestamp = now();
@@ -324,6 +337,17 @@ class SinoraApiController extends Controller
         return response()->json([
             'downloaded' => $articles->count(),
             'articles' => $articles->values()->all(),
+            'next_cursor' => $nextCursor,
         ]);
+    }
+
+    /**
+     * Return the bounded page size used by offline download endpoints.
+     *
+     * @param  Request  $request  The request containing an optional page size.
+     */
+    private function downloadLimit(Request $request): int
+    {
+        return min(max($request->integer('limit', 100), 1), 100);
     }
 }

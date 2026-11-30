@@ -650,10 +650,9 @@ async function downloadFeed(feed, silent = false) {
 
     downloadingFeedId.value = feed.id;
     try {
-        const data = await request(`/feeds/${feed.id}/download`, { method: 'POST' });
-        await Promise.all(data.articles.map((article) => saveOfflineArticle(article)));
+        const downloaded = await downloadCollection(`/feeds/${feed.id}/download`);
         if (!silent) {
-            actionMessage.value = `${data.downloaded} article${data.downloaded === 1 ? '' : 's'} downloaded from ${feed.title}.`;
+            actionMessage.value = `${downloaded} article${downloaded === 1 ? '' : 's'} downloaded from ${feed.title}.`;
         }
         if (activeFilter.value === 'downloads') {
             await loadReader('downloads');
@@ -682,10 +681,9 @@ async function downloadTag(tag, silent = false) {
 
     downloadingTagId.value = tag.id;
     try {
-        const data = await request(`/tags/${tag.id}/download`, { method: 'POST' });
-        await Promise.all(data.articles.map((article) => saveOfflineArticle(article)));
+        const downloaded = await downloadCollection(`/tags/${tag.id}/download`);
         if (!silent) {
-            actionMessage.value = `${data.downloaded} article${data.downloaded === 1 ? '' : 's'} downloaded for ${tag.name}.`;
+            actionMessage.value = `${downloaded} article${downloaded === 1 ? '' : 's'} downloaded for ${tag.name}.`;
         }
         if (activeFilter.value === 'downloads') {
             await loadReader('downloads');
@@ -697,6 +695,31 @@ async function downloadTag(tag, silent = false) {
     } finally {
         downloadingTagId.value = null;
     }
+}
+
+/**
+ * Download a feed or tag through bounded API pages and store each page locally.
+ *
+ * @param {string} path The collection download endpoint.
+ * @returns {Promise<number>} The total number of articles stored locally.
+ */
+async function downloadCollection(path) {
+    let cursor = null;
+    let downloaded = 0;
+
+    do {
+        const params = new URLSearchParams({ limit: '100' });
+        if (cursor) {
+            params.set('cursor', cursor);
+        }
+
+        const data = await request(`${path}?${params.toString()}`, { method: 'POST' });
+        await Promise.all(data.articles.map((article) => saveOfflineArticle(article)));
+        downloaded += data.downloaded;
+        cursor = data.next_cursor;
+    } while (cursor);
+
+    return downloaded;
 }
 
 /**
@@ -924,7 +947,10 @@ async function handleOnline() {
 
 onMounted(async () => {
     window.addEventListener('online', handleOnline);
-    await loadReader();
+    if (navigator.onLine === false && token.value) {
+        activeFilter.value = 'downloads';
+    }
+    await loadReader(activeFilter.value);
     await syncStateAfterReconnect();
     await syncAutomaticOfflineDownloads();
 });
