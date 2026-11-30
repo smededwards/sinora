@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Validate captured URLs, including offline sync mutations, against the outbound request safety policy.
 - Refresh the reader visual system with Tailwind colour tokens, a consistent light reading canvas, warm yellow highlights, clearer active navigation, and stronger keyboard focus states.
 - Add user-selected automatic offline downloads for feeds and tags.
 - Resolve offline article state mutations with client-timestamp last-write-wins handling.

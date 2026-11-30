@@ -43,7 +43,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [x] Store feed content and optional featured image for downloaded articles.
 - [x] Add Downloads view and remove-download action.
 - [x] Add user-selected automatic offline downloads for feeds and tags.
-- [ ] Test airplane-mode reading on the Pixel 6.
+- [x] Test airplane-mode reading on the Pixel 6.
 
 ## v0.5.0 Sync
 
@@ -67,8 +67,8 @@ Regression tests belong in the PR that fixes the behaviour they protect.
 
 ### Group 1: Security boundaries
 
-- [ ] Protect feed, capture, and article extraction requests from SSRF, with outbound URL limits and tests. (Audit 1)
-- [ ] Rate-limit login attempts and define token lifecycle expectations, with tests. (Audit 4)
+- [x] Protect feed, capture, and article extraction requests from SSRF, with outbound URL limits and tests. (Audit 1)
+- [x] Rate-limit login attempts and define token lifecycle expectations, with tests. (Audit 4)
 
 ### Group 2: Synchronisation correctness and retention
 

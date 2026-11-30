@@ -9,13 +9,23 @@ use App\Models\ArticleState;
 use App\Models\Capture;
 use App\Models\Feed;
 use App\Models\Tag;
+use App\Services\OutboundUrlPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 class SinoraApiController extends Controller
 {
+    /**
+     * Create the Sinora API controller.
+     *
+     * @param  OutboundUrlPolicy  $urlPolicy  The server-side URL safety policy.
+     */
+    public function __construct(private OutboundUrlPolicy $urlPolicy) {}
+
     /**
      * Return the user's feeds ordered for sidebar display.
      */
@@ -202,6 +212,12 @@ class SinoraApiController extends Controller
             'url' => ['required', 'url', 'max:2000'],
             'title' => ['nullable', 'string', 'max:500'],
         ]);
+
+        try {
+            $this->urlPolicy->assertAllowed($data['url']);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['url' => $exception->getMessage()]);
+        }
 
         $capture = Capture::updateOrCreate(
             ['user_id' => $request->user()->id, 'url_hash' => hash('sha256', $data['url'])],
