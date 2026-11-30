@@ -12,6 +12,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/me', [AuthController::class, 'user']);
     Route::delete('/logout', [AuthController::class, 'logout']);
     Route::get('/feeds', [SinoraApiController::class, 'feeds']);
+    Route::post('/feeds', [SinoraApiController::class, 'addFeed']);
     Route::get('/opml/export', [OpmlController::class, 'export']);
     Route::post('/feeds/{feed}/refresh', [SinoraApiController::class, 'refreshFeed']);
     Route::get('/feeds/{feed}/refresh-history', [SinoraApiController::class, 'feedRefreshHistory']);

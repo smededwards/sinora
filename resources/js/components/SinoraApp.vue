@@ -36,6 +36,9 @@ const pendingCaptureCount = ref(readCaptureQueue().length);
 const activeFilter = ref('latest');
 const selectedArticle = ref(null);
 const searchQuery = ref('');
+const feedUrl = ref('');
+const feedTagId = ref('');
+const addingFeed = ref(false);
 const automaticOffline = ref(readAutomaticOfflinePreferences());
 const pendingSyncCount = ref(readSyncMutationQueue().length);
 
@@ -588,6 +591,37 @@ async function selectFilter(filter) {
 }
 
 /**
+ * Add a feed to Sinora and queue its initial refresh.
+ *
+ * @returns {Promise<void>} Resolves when the feed has been accepted.
+ */
+async function addFeed() {
+    if (!feedUrl.value.trim()) {
+        return;
+    }
+
+    addingFeed.value = true;
+    try {
+        const data = await request('/feeds', {
+            method: 'POST',
+            body: JSON.stringify({
+                xml_url: feedUrl.value.trim(),
+                ...(feedTagId.value ? { tag_id: Number(feedTagId.value) } : {}),
+            }),
+        });
+        feedUrl.value = '';
+        actionMessage.value = data.queued
+            ? 'Feed added and refresh queued.'
+            : 'Feed is already in Sinora.';
+        await loadReader(activeFilter.value);
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        addingFeed.value = false;
+    }
+}
+
+/**
  * Load an article detail response and mark it read when opened.
  *
  * @param {Object} article The article currently displayed in the queue.
@@ -1071,6 +1105,17 @@ onUnmounted(() => {
                     {{ filter.label }} <span v-if="filter.key === 'latest'">{{ articles.length }}</span>
                 </a>
             </nav>
+            <form class="feed-form" @submit.prevent="addFeed">
+                <label class="sr-only" for="feed-url">Add an RSS or Atom feed</label>
+                <input id="feed-url" v-model="feedUrl" type="url" placeholder="Add feed URL…" required>
+                <select id="feed-tag" v-model="feedTagId" aria-label="Optional feed tag">
+                    <option value="">No tag</option>
+                    <option v-for="tag in tags" :key="tag.id" :value="String(tag.id)">{{ tag.name }}</option>
+                </select>
+                <button class="primary-button" type="submit" :disabled="addingFeed">
+                    {{ addingFeed ? 'Adding…' : 'Add feed' }}
+                </button>
+            </form>
             <section class="feed-list" aria-labelledby="feeds-heading">
                 <h2 id="feeds-heading">Feeds</h2>
                 <p v-if="loading" class="muted">Loading feeds…</p>

@@ -59,6 +59,10 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [x] Add feed refresh history and recovery controls.
 - [x] Add production deployment notes and backup/restore checks.
 
+## v0.7.0 Feed management
+
+- [x] Add an RSS or Atom feed by URL, attach an existing tag, and queue its initial refresh.
+
 ## Post-audit quality sequence
 
 The repository audit identified 13 findings. Work stays grouped by related
