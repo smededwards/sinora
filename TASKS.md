@@ -65,6 +65,10 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [x] Rename and delete tags without deleting associated feeds.
 - [x] Unsubscribe feeds without deleting their articles or offline copies.
 
+## v0.8.0 Reader workflow
+
+- [x] Mark all articles from active feeds as read in one action.
+
 ## Post-audit quality sequence
 
 The repository audit identified 13 findings. Work stays grouped by related

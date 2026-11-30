@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\ExtractArticleContent;
 use App\Jobs\RefreshFeed;
 use App\Models\Article;
+use App\Models\ArticleState;
 use App\Models\Feed;
 use App\Models\FeedRefresh;
 use App\Models\Tag;
@@ -623,6 +624,64 @@ class SinoraApiTest extends TestCase
             ->assertJsonCount(2)
             ->assertJsonFragment(['id' => $saved->id])
             ->assertJsonFragment(['id' => $unread->id]);
+    }
+
+    /**
+     * Verify that bulk read state changes preserve other personal state fields.
+     */
+    public function test_mark_all_read_updates_active_feed_articles(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        $first = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'bulk-one',
+            'title' => 'First article',
+            'url' => 'https://example.test/bulk-one',
+        ]);
+        $second = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'bulk-two',
+            'title' => 'Second article',
+            'url' => 'https://example.test/bulk-two',
+        ]);
+        $unsubscribedFeed = Feed::create([
+            'title' => 'Unsubscribed',
+            'xml_url' => 'https://example.test/unsubscribed.xml',
+            'subscribed' => false,
+        ]);
+        $unsubscribed = Article::create([
+            'feed_id' => $unsubscribedFeed->id,
+            'guid' => 'bulk-three',
+            'title' => 'Unsubscribed article',
+            'url' => 'https://example.test/bulk-three',
+        ]);
+        ArticleState::create([
+            'user_id' => $user->id,
+            'article_id' => $first->id,
+            'is_saved' => true,
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/articles/mark-all-read')
+            ->assertOk()
+            ->assertJson(['updated' => 2]);
+
+        $this->assertDatabaseHas('article_states', [
+            'user_id' => $user->id,
+            'article_id' => $first->id,
+            'is_read' => true,
+            'is_saved' => true,
+        ]);
+        $this->assertDatabaseHas('article_states', [
+            'user_id' => $user->id,
+            'article_id' => $second->id,
+            'is_read' => true,
+        ]);
+        $this->assertDatabaseMissing('article_states', [
+            'user_id' => $user->id,
+            'article_id' => $unsubscribed->id,
+        ]);
     }
 
     /**
