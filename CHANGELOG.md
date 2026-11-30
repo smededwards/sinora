@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add regression coverage for offline article-state recovery after reconnecting.
 - Add feeds from the reader with optional existing or new tag assignment and queued initial refresh.
 - Add reversible feed unsubscribe that preserves articles, history, and offline content.
 - Add inline tag rename and safe tag deletion without deleting associated feeds.
