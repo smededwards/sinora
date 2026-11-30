@@ -47,6 +47,25 @@ class FeedRefreshTest extends TestCase
 
         $this->assertSame(3, $job->tries);
         $this->assertSame([60, 300], $job->backoff());
+        $this->assertSame("feed:{$feed->id}", $job->uniqueId());
+    }
+
+    /**
+     * Verify that permanent feed failures are not retried by the queue job.
+     */
+    public function test_permanent_feed_failures_are_not_retried(): void
+    {
+        Http::fake(['https://example.test/feed.xml' => Http::response('Not found', 404)]);
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+
+        (new RefreshFeed($feed))->handle(app(FeedRefreshService::class));
+
+        $this->assertDatabaseHas('feeds', [
+            'id' => $feed->id,
+            'health_status' => 'error',
+            'failure_count' => 1,
+            'last_error' => 'HTTP 404 response from feed.',
+        ]);
     }
 
     /**

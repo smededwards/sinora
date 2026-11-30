@@ -46,4 +46,20 @@ class FeedParserTest extends TestCase
         $this->assertSame('atom', $result['format']);
         $this->assertSame('https://example.test/one', $result['items'][0]['url']);
     }
+
+    /**
+     * Verify that one malformed item date does not reject the feed.
+     */
+    public function test_it_ignores_an_invalid_item_date(): void
+    {
+        $result = (new FeedParser)->parse(<<<'XML'
+            <rss version="2.0"><channel><title>Example</title><item>
+                <guid>one</guid><title>First article</title><link>https://example.test/one</link>
+                <pubDate>not-a-date</pubDate>
+            </item></channel></rss>
+            XML);
+
+        $this->assertCount(1, $result['items']);
+        $this->assertNull($result['items'][0]['published_at']);
+    }
 }

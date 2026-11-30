@@ -138,6 +138,7 @@ class SinoraApiTest extends TestCase
             'extraction_error' => null,
         ]);
         Queue::assertPushed(ExtractArticleContent::class, fn (ExtractArticleContent $job): bool => $job->article->is($article));
+        $this->assertSame("article:{$article->id}", (new ExtractArticleContent($article))->uniqueId());
     }
 
     /**
