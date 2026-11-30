@@ -33,6 +33,15 @@ h2 { margin: 8px 0 26px; font: 500 2.5rem Georgia, serif; }
 .feed-error { margin: 5px 0; color: #f2a6a6; font-size: .75rem; line-height: 1.35; }
 .feed-retry { border: 0; padding: 0; background: transparent; color: #d7e58a; cursor: pointer; font-size: .75rem; text-decoration: underline; }
 .feed-retry:disabled { cursor: wait; opacity: .5; }
+.feed-history-toggle { border: 0; padding: 0; background: transparent; color: #89938d; cursor: pointer; font-size: .7rem; text-decoration: underline; }
+.feed-history-toggle:disabled { cursor: wait; opacity: .5; }
+.feed-history { margin: 7px 0 8px; padding-left: 16px; color: #89938d; font-size: .68rem; line-height: 1.45; }
+.feed-history li { display: flex; flex-wrap: wrap; gap: 5px; }
+.feed-history-status { text-transform: capitalize; }
+.feed-history-status-succeeded { color: #b7c56b; }
+.feed-history-status-failed { color: #f2a6a6; }
+.feed-history-status-running { color: #d9b875; }
+.feed-history-error { flex-basis: 100%; color: #f2a6a6; }
 .feed-download { border: 0; padding: 0; background: transparent; color: #aab2ac; cursor: pointer; font-size: .75rem; text-decoration: underline; }
 .feed-download:disabled { cursor: wait; opacity: .5; }
 .feed-fetched { display: block; margin-top: 5px; color: #66716b; font-size: .68rem; }

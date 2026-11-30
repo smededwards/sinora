@@ -41,6 +41,19 @@ class SinoraApiController extends Controller
     }
 
     /**
+     * Return recent refresh attempts for one feed.
+     *
+     * @param  Feed  $feed  The feed whose refresh history is requested.
+     */
+    public function feedRefreshHistory(Feed $feed): JsonResponse
+    {
+        return response()->json($feed->refreshes()
+            ->latest('created_at')
+            ->limit(10)
+            ->get());
+    }
+
+    /**
      * Mark every article in a feed for offline reading.
      *
      * @param  Request  $request  The authenticated download request.

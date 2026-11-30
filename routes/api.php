@@ -14,6 +14,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/feeds', [SinoraApiController::class, 'feeds']);
     Route::get('/opml/export', [OpmlController::class, 'export']);
     Route::post('/feeds/{feed}/refresh', [SinoraApiController::class, 'refreshFeed']);
+    Route::get('/feeds/{feed}/refresh-history', [SinoraApiController::class, 'feedRefreshHistory']);
     Route::post('/feeds/{feed}/download', [SinoraApiController::class, 'downloadFeed']);
     Route::post('/tags/{tag}/download', [SinoraApiController::class, 'downloadTag']);
     Route::get('/articles', [SinoraApiController::class, 'articles']);

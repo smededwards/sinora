@@ -6,6 +6,7 @@ use App\Jobs\ExtractArticleContent;
 use App\Jobs\RefreshFeed;
 use App\Models\Article;
 use App\Models\Feed;
+use App\Models\FeedRefresh;
 use App\Models\Tag;
 use App\Models\User;
 use App\Services\FeedRefreshService;
@@ -193,6 +194,31 @@ class SinoraApiTest extends TestCase
             'last_error' => null,
         ]);
         Queue::assertPushed(RefreshFeed::class, fn (RefreshFeed $job): bool => $job->feed->is($feed));
+    }
+
+    /**
+     * Verify that authenticated clients can inspect recent feed refresh attempts.
+     */
+    public function test_feed_refresh_history_returns_recent_attempts(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        FeedRefresh::create([
+            'feed_id' => $feed->id,
+            'status' => 'failed',
+            'error' => 'HTTP 503 response from feed.',
+            'retryable' => true,
+            'started_at' => now()->subMinute(),
+            'completed_at' => now()->subMinute(),
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson("/api/feeds/{$feed->id}/refresh-history")
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.status', 'failed')
+            ->assertJsonPath('0.retryable', true)
+            ->assertJsonPath('0.error', 'HTTP 503 response from feed.');
     }
 
     /**
