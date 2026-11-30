@@ -55,6 +55,10 @@ h2 { margin: 8px 0 26px; font: 600 2.2rem/1.15 var(--font-sans); letter-spacing:
 .nav-link:hover, .nav-link.active, .feed-link:hover { color: var(--color-sinora-ink); background: rgba(229, 185, 54, .16); }
 .nav-link.active { box-shadow: inset 3px 0 0 var(--color-sinora-yellow); }
 .nav-link span, .feed-link small { color: var(--color-sinora-subtle); }
+.feed-form { display: grid; gap: 8px; margin-top: 24px; }
+.feed-form input, .feed-form select { width: 100%; min-height: 42px; border: 1px solid var(--color-sinora-line-strong); border-radius: 6px; background: var(--color-sinora-surface); color: inherit; padding: 9px 11px; font: inherit; }
+.feed-form input:focus, .feed-form select:focus { outline: 2px solid var(--color-sinora-yellow); outline-offset: 2px; border-color: var(--color-sinora-yellow); }
+.feed-form .primary-button { width: 100%; }
 .feed-list { margin-top: 64px; }
 .feed-list h2 { font: 600 .75rem var(--font-sans); text-transform: uppercase; letter-spacing: .12em; color: var(--color-sinora-subtle); }
 .feed-link { font-size: .9rem; border-bottom: 1px solid var(--color-sinora-line); }

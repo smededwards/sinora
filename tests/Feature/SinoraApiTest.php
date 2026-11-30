@@ -170,6 +170,68 @@ class SinoraApiTest extends TestCase
     }
 
     /**
+     * Verify that a feed can be added, tagged, and queued for its first refresh.
+     */
+    public function test_feed_can_be_added_and_tagged(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $tag = Tag::create(['name' => 'Technology']);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/feeds', [
+                'xml_url' => 'https://example.test/technology.xml',
+                'tag_id' => $tag->id,
+            ])
+            ->assertAccepted()
+            ->assertJsonPath('feed.title', 'example.test')
+            ->assertJsonPath('feed.xml_url', 'https://example.test/technology.xml')
+            ->assertJsonPath('feed.tags.0.id', $tag->id)
+            ->assertJsonPath('queued', 1);
+
+        $feed = Feed::query()->where('xml_url', 'https://example.test/technology.xml')->firstOrFail();
+        $this->assertDatabaseHas('feed_tag', ['feed_id' => $feed->id, 'tag_id' => $tag->id]);
+        Queue::assertPushed(RefreshFeed::class, fn (RefreshFeed $job): bool => $job->feed->is($feed));
+    }
+
+    /**
+     * Verify that adding an existing feed is idempotent and does not queue duplicate work.
+     */
+    public function test_adding_an_existing_feed_does_not_queue_a_duplicate(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $feed = Feed::create([
+            'title' => 'Existing feed',
+            'xml_url' => 'https://example.test/existing.xml',
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/feeds', ['xml_url' => $feed->xml_url])
+            ->assertOk()
+            ->assertJsonPath('feed.id', $feed->id)
+            ->assertJsonPath('queued', 0);
+
+        Queue::assertNotPushed(RefreshFeed::class);
+        $this->assertDatabaseCount('feeds', 1);
+    }
+
+    /**
+     * Verify that adding a private feed URL is rejected before persistence.
+     */
+    public function test_private_feed_urls_are_rejected_when_added(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/feeds', ['xml_url' => 'http://127.0.0.1/feed.xml'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('xml_url');
+
+        $this->assertDatabaseCount('feeds', 0);
+    }
+
+    /**
      * Verify that a failed feed can be reset and queued for a targeted retry.
      */
     public function test_failed_feed_retry_queues_one_job(): void

@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -32,6 +33,51 @@ class SinoraApiController extends Controller
     public function feeds(): JsonResponse
     {
         return response()->json(Feed::query()->with('tags')->orderBy('title')->get());
+    }
+
+    /**
+     * Add a feed, attach an optional existing tag, and queue its first refresh.
+     *
+     * @param  Request  $request  The authenticated feed creation request.
+     */
+    public function addFeed(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'xml_url' => ['required', 'url', 'max:768'],
+            'tag_id' => ['nullable', 'integer', 'exists:tags,id'],
+        ]);
+
+        try {
+            $this->urlPolicy->assertAllowed($data['xml_url']);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['xml_url' => $exception->getMessage()]);
+        }
+
+        $feed = DB::transaction(function () use ($data): Feed {
+            $host = parse_url($data['xml_url'], PHP_URL_HOST);
+            $feed = Feed::firstOrCreate(
+                ['xml_url' => $data['xml_url']],
+                [
+                    'title' => is_string($host) && $host !== '' ? $host : $data['xml_url'],
+                    'health_status' => 'pending',
+                ],
+            );
+
+            if (isset($data['tag_id'])) {
+                $feed->tags()->syncWithoutDetaching([$data['tag_id']]);
+            }
+
+            return $feed;
+        });
+
+        if ($feed->wasRecentlyCreated) {
+            RefreshFeed::dispatch($feed);
+        }
+
+        return response()->json([
+            'feed' => $feed->load('tags'),
+            'queued' => $feed->wasRecentlyCreated ? 1 : 0,
+        ], $feed->wasRecentlyCreated ? 202 : 200);
     }
 
     /**
