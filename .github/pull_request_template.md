@@ -20,6 +20,13 @@ Closes #
 - [ ] `composer run analyse`
 - [ ] `php artisan test`
 - [ ] `npm run build`
+- [ ] Maintainability reviewed
+- [ ] Sustainability and operational impact reviewed
+- [ ] Performance and query/queue behaviour reviewed
+- [ ] Accessibility reviewed for user-facing changes
+- [ ] Docblocks and comments reviewed against repository rules
+- [ ] PHP coding standards reviewed
+- [ ] DRY, KISS and YAGNI reviewed
 - [ ] Ponytail review completed and actionable findings addressed
 - [ ] Other verification: <!-- describe if applicable -->
 

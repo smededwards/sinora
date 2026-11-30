@@ -58,3 +58,43 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [x] Add retry/backoff and explicit parser error reporting.
 - [ ] Add feed refresh history and recovery controls.
 - [ ] Add production deployment notes and backup/restore checks.
+
+## Post-audit quality sequence
+
+The repository audit identified 13 findings. Work stays grouped by related
+behaviour, with one focused PR reviewed and merged before the next group starts.
+Regression tests belong in the PR that fixes the behaviour they protect.
+
+### Group 1: Security boundaries
+
+- [ ] Protect feed, capture, and article extraction requests from SSRF, with outbound URL limits and tests. (Audit 1)
+- [ ] Rate-limit login attempts and define token lifecycle expectations, with tests. (Audit 4)
+
+### Group 2: Synchronisation correctness and retention
+
+- [ ] Replace the sync cursor race with a stable watermark and regression test. (Audit 2)
+- [ ] Add safe retention and cleanup for the sync mutation ledger. (Audit 9)
+
+### Group 3: Feed queue reliability
+
+- [ ] Prevent duplicate feed refresh work and avoid repeated article extraction jobs. (Audit 5)
+- [ ] Retry transient feed failures only; fail permanent errors directly. (Audit 6)
+- [ ] Keep malformed item dates from rejecting an otherwise valid feed. (Audit 7)
+
+### Group 4: Offline loading and bounded downloads
+
+- [ ] Cache the PWA application shell for cold offline startup and test the Pixel 6 airplane-mode flow. (Audit 3, 13)
+- [ ] Bound and batch server and IndexedDB download reads. (Audit 8)
+
+### Group 5: Query performance
+
+- [ ] Improve article search and article-state filter indexes when the measured query path needs it. (Audit 10)
+
+### Group 6: Lean maintenance
+
+- [ ] Remove unused direct JavaScript dependencies after confirming no dynamic consumers. (Audit 11)
+- [ ] Resolve Android build warnings without changing supported behaviour. (Audit 12)
+
+### Cross-cutting verification
+
+- [ ] Add the remaining end-to-end coverage for sync, SSRF rejection, offline cold start, share capture, duplicate jobs, and large downloads. (Audit 13)
