@@ -6,6 +6,7 @@ use App\Models\Article;
 use App\Models\ArticleState;
 use App\Models\Capture;
 use App\Models\Feed;
+use App\Models\SyncMutation;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -156,5 +157,93 @@ class SyncApiTest extends TestCase
             ->assertJsonPath('article_states.0.article_id', $article->id)
             ->assertJsonPath('article_states.0.is_read', true)
             ->assertJsonPath('captures.0.url', 'https://example.test/pull-capture');
+    }
+
+    /**
+     * Verify that writes after a pull watermark are returned by the next pull.
+     */
+    public function test_sync_pull_uses_a_stable_watermark(): void
+    {
+        Carbon::setTestNow('2026-11-30 12:00:00');
+        try {
+            $user = User::factory()->create();
+            $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+            $firstArticle = Article::create([
+                'feed_id' => $feed->id,
+                'guid' => 'watermark-first',
+                'title' => 'First article',
+                'url' => 'https://example.test/watermark-first',
+            ]);
+            $secondArticle = Article::create([
+                'feed_id' => $feed->id,
+                'guid' => 'watermark-second',
+                'title' => 'Second article',
+                'url' => 'https://example.test/watermark-second',
+            ]);
+            $firstState = ArticleState::create([
+                'user_id' => $user->id,
+                'article_id' => $firstArticle->id,
+                'is_read' => true,
+            ]);
+            $firstState->timestamps = false;
+            $firstState->forceFill([
+                'created_at' => Carbon::parse('2026-11-30 11:59:00'),
+                'updated_at' => Carbon::parse('2026-11-30 11:59:00'),
+            ])->save();
+            $secondState = ArticleState::create([
+                'user_id' => $user->id,
+                'article_id' => $secondArticle->id,
+                'is_saved' => true,
+            ]);
+            $secondState->timestamps = false;
+            $secondState->forceFill([
+                'created_at' => Carbon::parse('2026-11-30 12:00:30'),
+                'updated_at' => Carbon::parse('2026-11-30 12:00:30'),
+            ])->save();
+
+            $firstPull = $this->actingAs($user, 'sanctum')->getJson('/api/sync/pull')->assertOk();
+            $cursor = $firstPull->json('cursor');
+            $firstPull->assertJsonCount(1, 'article_states')
+                ->assertJsonPath('article_states.0.article_id', $firstArticle->id);
+
+            Carbon::setTestNow('2026-11-30 12:01:00');
+            $this->actingAs($user, 'sanctum')
+                ->getJson('/api/sync/pull?cursor='.urlencode($cursor))
+                ->assertOk()
+                ->assertJsonCount(1, 'article_states')
+                ->assertJsonPath('article_states.0.article_id', $secondArticle->id);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    /**
+     * Verify that acknowledged mutations outside the replay window are removed.
+     */
+    public function test_sync_mutation_pruning_removes_expired_records(): void
+    {
+        $user = User::factory()->create();
+        $old = now()->subDays(31);
+        SyncMutation::create([
+            'user_id' => $user->id,
+            'mutation_id' => 'expired-mutation',
+            'type' => 'capture',
+            'payload' => ['url' => 'https://example.test/expired'],
+            'applied_at' => $old,
+            'created_at' => $old,
+            'updated_at' => $old,
+        ]);
+        SyncMutation::create([
+            'user_id' => $user->id,
+            'mutation_id' => 'current-mutation',
+            'type' => 'capture',
+            'payload' => ['url' => 'https://example.test/current'],
+            'applied_at' => now(),
+        ]);
+
+        $this->artisan('sinora:prune-sync-mutations')->assertSuccessful();
+
+        $this->assertDatabaseMissing('sync_mutations', ['mutation_id' => 'expired-mutation']);
+        $this->assertDatabaseHas('sync_mutations', ['mutation_id' => 'current-mutation']);
     }
 }
