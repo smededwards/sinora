@@ -31,6 +31,19 @@ docker compose up -d
 
 The Sinora stack mirrors Effemeral’s Laravel Sail setup: PHP 8.4, MySQL 8.4, Redis, a queue worker, and shared `dev-proxy` routing.
 
+### Android USB testing
+
+The Pixel 6 cannot resolve the local `.local` hostname over USB. Add a USB
+reverse route, rebuild the debug shell with the local HTTP origin, and install
+it while the phone is connected:
+
+```sh
+adb reverse tcp:80 tcp:80
+cd /Users/smededwards/Developer/sinora/android
+./gradlew :app:assembleDebug -PsinoraUrl=http://localhost
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
 ## Feed import
 
 Import the Inoreader OPML while skipping the five feeds that failed the initial live check. Each imported feed is queued for refresh, so keep the queue worker running:
