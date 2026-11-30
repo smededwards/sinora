@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add reader-journey and native offline-store smoke coverage.
+
 - Add tested FIFO offline share capture queueing with duplicate URL suppression.
 - Add regression coverage for offline article-state recovery after reconnecting.
 - Add feeds from the reader with optional existing or new tag assignment and queued initial refresh.
