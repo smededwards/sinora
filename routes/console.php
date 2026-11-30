@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('sinora:refresh-feeds')->everyThirtyMinutes()->withoutOverlapping();
+Schedule::command('sinora:prune-sync-mutations')->daily()->withoutOverlapping();

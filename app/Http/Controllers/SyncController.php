@@ -77,18 +77,21 @@ class SyncController extends Controller
         $data = $request->validate(['cursor' => ['nullable', 'date']]);
         $cursor = isset($data['cursor']) ? Carbon::parse($data['cursor']) : null;
         $userId = $request->user()->id;
+        $watermark = now();
 
         $states = ArticleState::query()
             ->where('user_id', $userId)
             ->when($cursor, fn ($query) => $query->where('updated_at', '>', $cursor))
+            ->where('updated_at', '<=', $watermark)
             ->get(['article_id', 'is_read', 'is_saved', 'downloaded_at', 'client_updated_at', 'updated_at']);
         $captures = Capture::query()
             ->where('user_id', $userId)
             ->when($cursor, fn ($query) => $query->where('updated_at', '>', $cursor))
+            ->where('updated_at', '<=', $watermark)
             ->get(['url', 'title', 'status', 'updated_at']);
 
         return response()->json([
-            'cursor' => now()->toIso8601String(),
+            'cursor' => $watermark->toIso8601String(),
             'article_states' => $states,
             'captures' => $captures,
         ]);
