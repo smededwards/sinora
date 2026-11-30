@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add user-selected automatic offline downloads for feeds and tags.
+- Resolve offline article state mutations with client-timestamp last-write-wins handling.
 
 ## [0.1.0] - Unreleased
 

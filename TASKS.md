@@ -48,7 +48,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 ## v0.5.0 Sync
 
 - [x] Add pull/push sync endpoints with idempotent mutation IDs.
-- [ ] Implement last-write-wins state resolution.
+- [x] Implement last-write-wins state resolution.
 - [ ] Synchronise read, saved, captured, and downloaded state after reconnect.
 - [ ] Produce a sideloaded Android APK for daily testing.
 

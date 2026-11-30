@@ -220,7 +220,7 @@ class SinoraApiController extends Controller
 
         $state = ArticleState::updateOrCreate(
             ['user_id' => $request->user()->id, 'article_id' => $article->id],
-            $data,
+            $data + ['client_updated_at' => now()],
         );
 
         return response()->json(['article_id' => $article->id, 'state' => $state]);
@@ -236,7 +236,7 @@ class SinoraApiController extends Controller
     {
         $state = ArticleState::updateOrCreate(
             ['user_id' => $request->user()->id, 'article_id' => $article->id],
-            ['downloaded_at' => now()],
+            ['downloaded_at' => now(), 'client_updated_at' => now()],
         );
 
         return response()->json([
@@ -256,7 +256,7 @@ class SinoraApiController extends Controller
         ArticleState::query()
             ->where('user_id', $request->user()->id)
             ->where('article_id', $article->id)
-            ->update(['downloaded_at' => null]);
+            ->update(['downloaded_at' => null, 'client_updated_at' => now()]);
 
         return response()->json(['article_id' => $article->id, 'downloaded_at' => null]);
     }
@@ -313,11 +313,12 @@ class SinoraApiController extends Controller
                 'user_id' => $request->user()->id,
                 'article_id' => $article->id,
                 'downloaded_at' => $timestamp,
+                'client_updated_at' => $timestamp,
                 'created_at' => $timestamp,
                 'updated_at' => $timestamp,
             ])->all(),
             ['user_id', 'article_id'],
-            ['downloaded_at', 'updated_at'],
+            ['downloaded_at', 'client_updated_at', 'updated_at'],
         );
 
         return response()->json([
