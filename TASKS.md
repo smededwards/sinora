@@ -56,8 +56,8 @@ back to the relevant milestone and keep the same acceptance criteria.
 
 - [x] Add OPML export.
 - [x] Add retry/backoff and explicit parser error reporting.
-- [ ] Add feed refresh history and recovery controls.
-- [ ] Add production deployment notes and backup/restore checks.
+- [x] Add feed refresh history and recovery controls.
+- [x] Add production deployment notes and backup/restore checks.
 
 ## Post-audit quality sequence
 
