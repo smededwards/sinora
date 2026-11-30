@@ -24,6 +24,7 @@ const retryingArticleId = ref(null);
 const downloadingFeedId = ref(null);
 const downloadingTagId = ref(null);
 const removingDownloadId = ref(null);
+const exportingOpml = ref(false);
 const pendingCaptureCount = ref(readCaptureQueue().length);
 const activeFilter = ref('latest');
 const selectedArticle = ref(null);
@@ -877,6 +878,42 @@ async function capture() {
 }
 
 /**
+ * Download the authenticated feed list as an OPML file.
+ *
+ * @returns {Promise<void>} Resolves when the browser download is started.
+ */
+async function exportOpml() {
+    exportingOpml.value = true;
+    try {
+        const response = await fetch('/api/opml/export', {
+            headers: {
+                Accept: 'application/xml',
+                ...(token.value ? { Authorization: `Bearer ${token.value}` } : {}),
+            },
+        });
+        if (response.status === 401) {
+            signOut();
+            throw new Error('Please sign in again.');
+        }
+        if (!response.ok) {
+            throw new Error('Unable to export feeds.');
+        }
+
+        const objectUrl = URL.createObjectURL(await response.blob());
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = 'sinora-feeds.opml';
+        link.click();
+        URL.revokeObjectURL(objectUrl);
+        actionMessage.value = 'OPML export downloaded.';
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        exportingOpml.value = false;
+    }
+}
+
+/**
  * Flush pending captures when the browser regains connectivity.
  */
 async function handleOnline() {
@@ -979,6 +1016,9 @@ onMounted(async () => {
                 <button class="primary-button" type="submit">Search</button>
                 <button v-if="searchQuery" class="quiet-button" type="button" @click="clearSearch">Clear</button>
             </form>
+            <button class="quiet-button" type="button" :disabled="exportingOpml" @click="exportOpml">
+                {{ exportingOpml ? 'Exporting…' : 'Export OPML' }}
+            </button>
             <p v-if="pendingCaptureCount" class="status">{{ pendingCaptureCount }} capture{{ pendingCaptureCount === 1 ? '' : 's' }} waiting to sync.</p>
             <p v-if="pendingSyncCount" class="status">{{ pendingSyncCount }} state change{{ pendingSyncCount === 1 ? '' : 's' }} waiting to sync.</p>
             <p v-if="actionMessage" class="status" role="status">{{ actionMessage }}</p>
