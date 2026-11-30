@@ -32,6 +32,9 @@ services:
             traefik.http.routers.sinora-https.entrypoints: websecure
             traefik.http.routers.sinora-https.tls: 'true'
             traefik.http.routers.sinora-https.service: sinora
+            traefik.http.routers.sinora-usb.rule: Host(`localhost`)
+            traefik.http.routers.sinora-usb.entrypoints: web
+            traefik.http.routers.sinora-usb.service: sinora
             traefik.http.middlewares.sinora-https-redirect.redirectscheme.scheme: https
             traefik.http.services.sinora.loadbalancer.server.port: '80'
         depends_on:

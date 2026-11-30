@@ -1,4 +1,4 @@
-const cacheName = 'sinora-shell-v1';
+const cacheName = 'sinora-shell-v2';
 
 /**
  * Cache the application shell so an installed reader can start offline.
