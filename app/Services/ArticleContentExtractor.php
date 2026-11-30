@@ -11,6 +11,13 @@ use Throwable;
 class ArticleContentExtractor
 {
     /**
+     * Create the article content extractor.
+     *
+     * @param  OutboundUrlPolicy  $urlPolicy  The server-side URL safety policy.
+     */
+    public function __construct(private OutboundUrlPolicy $urlPolicy) {}
+
+    /**
      * Fetch and store readable content from an article's canonical URL.
      *
      * The existing feed content remains intact when fetching or extraction
@@ -24,8 +31,10 @@ class ArticleContentExtractor
         ]);
 
         try {
+            $this->urlPolicy->assertAllowed($article->url);
             $response = Http::withHeaders(['Accept' => 'text/html'])
                 ->withUserAgent('Sinora/0.1 (+https://app.sinora.local)')
+                ->withOptions($this->urlPolicy->requestOptions())
                 ->connectTimeout(10)
                 ->timeout(25)
                 ->get($article->url);

@@ -10,6 +10,13 @@ use Illuminate\Support\Facades\Http;
 
 class FeedRefreshService
 {
+    /**
+     * Create the feed refresh service.
+     *
+     * @param  OutboundUrlPolicy  $urlPolicy  The server-side URL safety policy.
+     */
+    public function __construct(private OutboundUrlPolicy $urlPolicy) {}
+
     public function refresh(?Feed $only = null): int
     {
         $feeds = $only ? collect([$only]) : Feed::query()->get();
@@ -17,7 +24,11 @@ class FeedRefreshService
 
         foreach ($feeds as $feed) {
             try {
-                $response = Http::timeout(15)->get($feed->xml_url);
+                $this->urlPolicy->assertAllowed($feed->xml_url);
+                $response = Http::withOptions($this->urlPolicy->requestOptions())
+                    ->connectTimeout(10)
+                    ->timeout(15)
+                    ->get($feed->xml_url);
 
                 if (! $response->successful()) {
                     throw new FeedRefreshException("HTTP {$response->status()} response from feed.");

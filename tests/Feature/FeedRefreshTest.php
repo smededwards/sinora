@@ -48,4 +48,28 @@ class FeedRefreshTest extends TestCase
         $this->assertSame(3, $job->tries);
         $this->assertSame([60, 300], $job->backoff());
     }
+
+    /**
+     * Verify that feed refresh rejects private network destinations.
+     */
+    public function test_private_feed_urls_are_not_requested(): void
+    {
+        Http::fake();
+        $feed = Feed::create([
+            'title' => 'Private feed',
+            'xml_url' => 'http://127.0.0.1/feed.xml',
+        ]);
+
+        try {
+            app(FeedRefreshService::class)->refresh($feed);
+            $this->fail('Expected the feed refresh to throw.');
+        } catch (\Throwable $exception) {
+            $this->assertStringContainsString('public IP address', $exception->getMessage());
+        }
+
+        Http::assertNothingSent();
+        $feed->refresh();
+        $this->assertSame('error', $feed->health_status);
+        $this->assertStringContainsString('public IP address', $feed->last_error);
+    }
 }

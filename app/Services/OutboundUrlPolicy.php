@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Services;
+
+use Closure;
+use InvalidArgumentException;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\UriInterface;
+
+class OutboundUrlPolicy
+{
+    private const MAX_RESPONSE_BYTES = 10_000_000;
+
+    /**
+     * Validate a URL before the application makes a server-side request.
+     *
+     * @param  string  $url  The URL that will be requested.
+     *
+     * @throws InvalidArgumentException When the URL is not safe to request.
+     */
+    public function assertAllowed(string $url): void
+    {
+        $parts = parse_url($url);
+
+        if (! is_array($parts) || ! in_array(strtolower((string) ($parts['scheme'] ?? '')), ['http', 'https'], true)) {
+            throw new InvalidArgumentException('Only HTTP and HTTPS URLs can be requested.');
+        }
+
+        if (isset($parts['user'], $parts['pass']) || ! isset($parts['host']) || $parts['host'] === '') {
+            throw new InvalidArgumentException('The URL must contain a public host without credentials.');
+        }
+
+        $host = strtolower((string) $parts['host']);
+        if (app()->environment('testing') && str_ends_with($host, '.test')) {
+            return;
+        }
+
+        $addresses = filter_var($host, FILTER_VALIDATE_IP) !== false
+            ? [$host]
+            : $this->resolveHost($host);
+
+        foreach ($addresses as $address) {
+            if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                throw new InvalidArgumentException('The URL host must resolve to a public IP address.');
+            }
+        }
+    }
+
+    /**
+     * Return HTTP client options that validate every redirect destination.
+     *
+     * @return array{allow_redirects: array{max: int, strict: bool, referer: bool, on_redirect: Closure}, on_headers: Closure}
+     */
+    public function requestOptions(): array
+    {
+        return [
+            'on_headers' => function (ResponseInterface $response): void {
+                $contentLength = $response->getHeaderLine('Content-Length');
+                if ($contentLength !== '' && (int) $contentLength > self::MAX_RESPONSE_BYTES) {
+                    throw new InvalidArgumentException('The response is too large to process.');
+                }
+            },
+            'allow_redirects' => [
+                'max' => 3,
+                'strict' => true,
+                'referer' => false,
+                'on_redirect' => function (RequestInterface $request, ResponseInterface $response, UriInterface $uri): void {
+                    $this->assertAllowed((string) $uri);
+                },
+            ],
+        ];
+    }
+
+    /**
+     * Resolve a hostname to addresses that can be checked against private ranges.
+     *
+     * @param  string  $host  The hostname to resolve.
+     * @return list<string> Resolved IPv4 and IPv6 addresses.
+     *
+     * @throws InvalidArgumentException When the hostname cannot be resolved.
+     */
+    private function resolveHost(string $host): array
+    {
+        $records = @dns_get_record($host, DNS_A | DNS_AAAA);
+        $addresses = [];
+
+        foreach ($records ?: [] as $record) {
+            $address = $record['ip'] ?? $record['ipv6'] ?? null;
+            if (is_string($address)) {
+                $addresses[] = $address;
+            }
+        }
+
+        if ($addresses === []) {
+            throw new InvalidArgumentException('The URL host could not be resolved.');
+        }
+
+        return array_values(array_unique($addresses));
+    }
+}
