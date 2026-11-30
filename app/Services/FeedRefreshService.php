@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\FeedRefreshException;
 use App\Jobs\ExtractArticleContent;
 use App\Models\Article;
 use App\Models\Feed;
@@ -19,9 +20,7 @@ class FeedRefreshService
                 $response = Http::timeout(15)->get($feed->xml_url);
 
                 if (! $response->successful()) {
-                    $this->markFailed($feed, "HTTP {$response->status()}");
-
-                    continue;
+                    throw new FeedRefreshException("HTTP {$response->status()} response from feed.");
                 }
 
                 $parsed = app(FeedParser::class)->parse($response->body());
@@ -55,7 +54,12 @@ class FeedRefreshService
                     'last_fetched_at' => now(),
                 ]);
             } catch (\Throwable $exception) {
-                $this->markFailed($feed, $exception->getMessage());
+                $message = $this->errorMessage($feed, $exception);
+                $this->markFailed($feed, $message);
+
+                if ($only) {
+                    throw new FeedRefreshException($message, previous: $exception);
+                }
             }
         }
 
@@ -70,5 +74,21 @@ class FeedRefreshService
             'last_error' => $message,
             'last_fetched_at' => now(),
         ]);
+    }
+
+    /**
+     * Turn an exception into a concise feed-facing error message.
+     *
+     * @param  Feed  $feed  The feed that could not be refreshed.
+     * @param  \Throwable  $exception  The refresh failure.
+     * @return string The persisted error message.
+     */
+    private function errorMessage(Feed $feed, \Throwable $exception): string
+    {
+        if ($exception instanceof FeedRefreshException) {
+            return $exception->getMessage();
+        }
+
+        return "Unable to fetch {$feed->xml_url}: {$exception->getMessage()}";
     }
 }

@@ -8,7 +8,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Feed extends Model
 {
-    protected $fillable = ['title', 'xml_url', 'html_url', 'format', 'health_status'];
+    protected $fillable = [
+        'title',
+        'xml_url',
+        'html_url',
+        'format',
+        'last_fetched_at',
+        'failure_count',
+        'health_status',
+        'last_error',
+    ];
 
     protected function casts(): array
     {

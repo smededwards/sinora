@@ -7,6 +7,16 @@ use PHPUnit\Framework\TestCase;
 
 class FeedParserTest extends TestCase
 {
+    /**
+     * Verify that malformed XML reports the parser's useful libxml reason.
+     */
+    public function test_it_reports_xml_parse_errors(): void
+    {
+        $this->expectExceptionMessage('Feed XML parse failed:');
+
+        (new FeedParser)->parse('<rss><channel>');
+    }
+
     public function test_it_parses_rss_items_and_media_images(): void
     {
         $result = (new FeedParser)->parse(<<<'XML'
