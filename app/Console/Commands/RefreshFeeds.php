@@ -18,7 +18,7 @@ class RefreshFeeds extends Command
     public function handle(): int
     {
         $queued = 0;
-        Feed::query()->each(function (Feed $feed) use (&$queued): void {
+        Feed::query()->where('subscribed', true)->each(function (Feed $feed) use (&$queued): void {
             RefreshFeed::dispatch($feed);
             $queued++;
         });

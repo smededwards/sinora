@@ -8,9 +8,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Feed extends Model
 {
+    protected $attributes = [
+        'subscribed' => true,
+    ];
+
     protected $fillable = [
         'title',
         'xml_url',
+        'subscribed',
         'html_url',
         'format',
         'last_fetched_at',
@@ -21,7 +26,10 @@ class Feed extends Model
 
     protected function casts(): array
     {
-        return ['last_fetched_at' => 'datetime'];
+        return [
+            'subscribed' => 'boolean',
+            'last_fetched_at' => 'datetime',
+        ];
     }
 
     public function tags(): BelongsToMany

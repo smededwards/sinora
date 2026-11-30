@@ -624,4 +624,61 @@ class SinoraApiTest extends TestCase
             ->assertJsonFragment(['id' => $saved->id])
             ->assertJsonFragment(['id' => $unread->id]);
     }
+
+    /**
+     * Verify that unsubscribing hides a feed without removing its articles.
+     */
+    public function test_feed_can_be_unsubscribed_without_deleting_articles(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/unsubscribe.xml']);
+        $article = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'kept-article',
+            'title' => 'Kept article',
+            'url' => 'https://example.test/kept-article',
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->deleteJson("/api/feeds/{$feed->id}")
+            ->assertOk()
+            ->assertJson(['feed_id' => $feed->id, 'subscribed' => false]);
+
+        $this->assertDatabaseHas('feeds', ['id' => $feed->id, 'subscribed' => false]);
+        $this->assertDatabaseHas('articles', ['id' => $article->id]);
+        $this->actingAs($user, 'sanctum')->getJson('/api/feeds')->assertOk()->assertJsonCount(0);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson("/api/feeds/{$feed->id}/refresh")
+            ->assertUnprocessable();
+    }
+
+    /**
+     * Verify that adding an unsubscribed URL resubscribes and refreshes it.
+     */
+    public function test_adding_an_unsubscribed_feed_resubscribes_and_queues_refresh(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $feed = Feed::create([
+            'title' => 'Example',
+            'xml_url' => 'https://example.test/resubscribe.xml',
+            'subscribed' => false,
+            'health_status' => 'error',
+            'last_error' => 'The feed was unavailable.',
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/feeds', ['xml_url' => $feed->xml_url])
+            ->assertAccepted()
+            ->assertJson(['queued' => 1]);
+
+        $this->assertDatabaseHas('feeds', [
+            'id' => $feed->id,
+            'subscribed' => true,
+            'health_status' => 'pending',
+            'last_error' => null,
+        ]);
+        Queue::assertPushed(RefreshFeed::class, fn (RefreshFeed $job): bool => $job->feed->is($feed));
+    }
 }

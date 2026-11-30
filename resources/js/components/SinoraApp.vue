@@ -29,6 +29,7 @@ const loadingFeedHistoryId = ref(null);
 const feedHistory = ref({});
 const retryingArticleId = ref(null);
 const downloadingFeedId = ref(null);
+const unsubscribingFeedId = ref(null);
 const downloadingTagId = ref(null);
 const editingTagId = ref(null);
 const editingTagName = ref('');
@@ -810,6 +811,34 @@ async function retryFeed(feed) {
 }
 
 /**
+ * Unsubscribe from a feed while preserving its downloaded articles.
+ *
+ * @param {Object} feed The feed to unsubscribe.
+ * @returns {Promise<void>} Resolves when the feed is hidden from active feeds.
+ */
+async function unsubscribeFeed(feed) {
+    if (!window.confirm('Unsubscribe from "' + feed.title + '"? Its articles will be kept.')) {
+        return;
+    }
+
+    unsubscribingFeedId.value = feed.id;
+    try {
+        await request('/feeds/' + feed.id, { method: 'DELETE' });
+        automaticOffline.value = {
+            ...automaticOffline.value,
+            feedIds: automaticOffline.value.feedIds.filter((feedId) => feedId !== feed.id),
+        };
+        writeAutomaticOfflinePreferences();
+        actionMessage.value = 'Feed unsubscribed; its articles were kept.';
+        await loadReader(activeFilter.value);
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        unsubscribingFeedId.value = null;
+    }
+}
+
+/**
  * Load or hide the recent refresh history for one feed.
  *
  * @param {Object} feed The feed whose history should be displayed.
@@ -1230,6 +1259,9 @@ onUnmounted(() => {
                         </button>
                         <button class="feed-download" type="button" @click="toggleAutomaticFeed(feed)">
                             {{ isAutomaticFeed(feed) ? 'Stop automatic offline' : 'Keep offline automatically' }}
+                        </button>
+                        <button class="feed-download" type="button" :disabled="unsubscribingFeedId === feed.id" @click="unsubscribeFeed(feed)">
+                            {{ unsubscribingFeedId === feed.id ? 'Unsubscribing…' : 'Unsubscribe' }}
                         </button>
                         <time v-if="feed.last_fetched_at" class="feed-fetched" :datetime="feed.last_fetched_at">Fetched {{ new Date(feed.last_fetched_at).toLocaleString() }}</time>
                     </div>
