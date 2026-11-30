@@ -33,3 +33,18 @@ The shell forwards Android share-sheet URLs to Sinora and keeps normal WebView
 navigation inside the app. The native shell does not replace the PWA's
 IndexedDB/offline implementation yet; the native SQLite/Room store remains a
 separate follow-up.
+
+## USB local development
+
+The normal build is HTTPS-only. For a local `php artisan serve` instance, the
+debug manifest allows cleartext traffic only in the debug APK. Reverse the
+development port over USB and build against the phone-visible loopback address:
+
+```sh
+adb reverse tcp:8000 tcp:8000
+cd android
+ANDROID_HOME=/usr/local/share/android-commandlinetools \
+ANDROID_SDK_ROOT=/usr/local/share/android-commandlinetools \
+./gradlew assembleDebug -PsinoraUrl=http://127.0.0.1:8000
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
