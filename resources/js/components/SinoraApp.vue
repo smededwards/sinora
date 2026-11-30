@@ -25,6 +25,7 @@ const feeds = ref([]);
 const articles = ref([]);
 const loading = ref(true);
 const refreshing = ref(false);
+const markingAllRead = ref(false);
 const retryingFeedId = ref(null);
 const loadingFeedHistoryId = ref(null);
 const feedHistory = ref({});
@@ -779,6 +780,36 @@ async function refresh() {
 }
 
 /**
+ * Mark all articles from active feeds as read for the current account.
+ *
+ * @returns {Promise<void>} Resolves when the bulk state change is complete.
+ */
+async function markAllRead() {
+    if (navigator.onLine === false) {
+        actionMessage.value = 'Connect to Sinora before marking articles as read.';
+        return;
+    }
+    if (!window.confirm('Mark all articles from active feeds as read?')) {
+        return;
+    }
+
+    markingAllRead.value = true;
+    try {
+        const data = await request('/articles/mark-all-read', { method: 'POST' });
+        articles.value.forEach((article) => {
+            article.is_read = true;
+        });
+        actionMessage.value = data.updated === 1
+            ? '1 article marked as read.'
+            : `${data.updated} articles marked as read.`;
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        markingAllRead.value = false;
+    }
+}
+
+/**
  * Queue a retry for one feed after a failed refresh.
  *
  * @param {Object} feed The feed to retry.
@@ -1300,6 +1331,9 @@ onUnmounted(() => {
                 </div>
                 <button class="quiet-button" type="button" :disabled="refreshing" @click="refresh">
                     {{ refreshing ? 'Refreshing…' : 'Refresh' }}
+                </button>
+                <button class="quiet-button" type="button" :disabled="markingAllRead" @click="markAllRead">
+                    {{ markingAllRead ? 'Marking…' : 'Mark all as read' }}
                 </button>
             </header>
             <form v-if="!selectedArticle" class="capture-form" @submit.prevent="capture">

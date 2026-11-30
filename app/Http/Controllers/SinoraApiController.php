@@ -272,6 +272,36 @@ class SinoraApiController extends Controller
     }
 
     /**
+     * Mark every article from an active feed as read for the authenticated user.
+     *
+     * @param  Request  $request  The authenticated reader request.
+     */
+    public function markAllRead(Request $request): JsonResponse
+    {
+        $timestamp = now();
+        $articleIds = Article::query()
+            ->whereHas('feed', fn ($query) => $query->where('subscribed', true))
+            ->pluck('id');
+
+        if ($articleIds->isNotEmpty()) {
+            ArticleState::upsert(
+                $articleIds->map(fn (int $articleId): array => [
+                    'user_id' => $request->user()->id,
+                    'article_id' => $articleId,
+                    'is_read' => true,
+                    'client_updated_at' => $timestamp,
+                    'created_at' => $timestamp,
+                    'updated_at' => $timestamp,
+                ])->all(),
+                ['user_id', 'article_id'],
+                ['is_read', 'client_updated_at', 'updated_at'],
+            );
+        }
+
+        return response()->json(['updated' => $articleIds->count()]);
+    }
+
+    /**
      * Return one article with its authenticated user's reading state.
      *
      * @param  Request  $request  The authenticated article request.

@@ -11,7 +11,8 @@ GitHub milestone, release label, and tag.
 | `v0.4.0` | Offline | Complete · manual Android downloads with featured images |
 | `v0.5.0` | Sync | Complete · offline mutation queue and cross-client last-write-wins state |
 | `v0.6.0` | Reliability | Complete · feed health, retries, OPML export, and recovery workflows |
-| `v0.7.0` | Feed management | Active · feed creation, tags, unsubscribe, and subscription recovery |
+| `v0.7.0` | Feed management | Complete · feed creation, tags, unsubscribe, and subscription recovery |
+| `v0.8.0` | Reader workflow | Active · bulk reading-state actions |
 
 ## Adding a future milestone
 

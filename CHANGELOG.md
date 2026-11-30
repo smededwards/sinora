@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a mark-all-as-read action for active feeds.
+
 - Add reader-journey and native offline-store smoke coverage.
 
 - Add tested FIFO offline share capture queueing with duplicate URL suppression.
