@@ -13,8 +13,12 @@ class FeedParser
         libxml_use_internal_errors(true);
         $feed = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NOCDATA);
         if (! $feed) {
-            throw new \RuntimeException('Response was not valid XML.');
+            $errors = libxml_get_errors();
+            libxml_clear_errors();
+            $detail = $errors[0]->message ?? 'Unknown XML parsing error.';
+            throw new \RuntimeException('Feed XML parse failed: '.trim($detail));
         }
+        libxml_clear_errors();
 
         $isAtom = strtolower($feed->getName()) === 'feed';
         $items = [];

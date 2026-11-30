@@ -9,6 +9,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Throwable;
 
 class RefreshFeed implements ShouldQueue
 {
@@ -30,6 +31,40 @@ class RefreshFeed implements ShouldQueue
      */
     public function handle(FeedRefreshService $refresh): void
     {
-        $refresh->refresh($this->feed);
+        try {
+            $refresh->refresh($this->feed);
+        } catch (Throwable $exception) {
+            $this->feed->refresh();
+            $this->feed->update([
+                'health_status' => $this->attempts() < $this->tries ? 'pending' : 'error',
+                'last_error' => $exception->getMessage(),
+            ]);
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Return the delay between the three refresh attempts.
+     *
+     * @return array<int> Retry delays in seconds.
+     */
+    public function backoff(): array
+    {
+        return [60, 300];
+    }
+
+    /**
+     * Persist the final failure after Laravel exhausts the retry attempts.
+     *
+     * @param  Throwable  $exception  The final refresh failure.
+     */
+    public function failed(Throwable $exception): void
+    {
+        $this->feed->refresh();
+        $this->feed->update([
+            'health_status' => 'error',
+            'last_error' => $exception->getMessage(),
+        ]);
     }
 }

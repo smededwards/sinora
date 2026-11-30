@@ -7,6 +7,7 @@
 - Synchronise queued article state and pulled server state after reconnecting.
 - Add an HTTPS-only Android WebView shell and debug APK build instructions.
 - Add authenticated OPML export with feed tags and source URLs.
+- Add bounded feed refresh retries and clearer XML/parser error messages.
 
 ## [0.1.0] - Unreleased
 
