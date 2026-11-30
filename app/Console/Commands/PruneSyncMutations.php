@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\FeedRefresh;
 use App\Models\SyncMutation;
 use Illuminate\Console\Command;
 
@@ -22,8 +23,11 @@ class PruneSyncMutations extends Command
         $deleted = SyncMutation::query()
             ->where('applied_at', '<', now()->subDays($days))
             ->delete();
+        $refreshes = FeedRefresh::query()
+            ->where('created_at', '<', now()->subDays($days))
+            ->delete();
 
-        $this->info("Pruned {$deleted} sync mutations older than {$days} days.");
+        $this->info("Pruned {$deleted} sync mutations and {$refreshes} feed refreshes older than {$days} days.");
 
         return self::SUCCESS;
     }

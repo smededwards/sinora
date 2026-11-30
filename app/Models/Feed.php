@@ -33,4 +33,12 @@ class Feed extends Model
     {
         return $this->hasMany(Article::class);
     }
+
+    /**
+     * Return the recorded refresh attempts for this feed.
+     */
+    public function refreshes(): HasMany
+    {
+        return $this->hasMany(FeedRefresh::class);
+    }
 }

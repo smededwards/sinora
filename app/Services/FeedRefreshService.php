@@ -24,6 +24,12 @@ class FeedRefreshService
         $articles = 0;
 
         foreach ($feeds as $feed) {
+            $feedArticles = 0;
+            $refresh = $feed->refreshes()->create([
+                'status' => 'running',
+                'started_at' => now(),
+            ]);
+
             try {
                 $this->urlPolicy->assertAllowed($feed->xml_url);
                 $response = Http::withOptions($this->urlPolicy->requestOptions())
@@ -55,6 +61,7 @@ class FeedRefreshService
                     ]);
                     $article->save();
                     $articles++;
+                    $feedArticles++;
 
                     if (! $wasExtracted) {
                         ExtractArticleContent::dispatch($article);
@@ -69,6 +76,11 @@ class FeedRefreshService
                     'last_error' => null,
                     'last_fetched_at' => now(),
                 ]);
+                $refresh->update([
+                    'status' => 'succeeded',
+                    'articles_count' => $feedArticles,
+                    'completed_at' => now(),
+                ]);
             } catch (\Throwable $exception) {
                 $failure = $exception instanceof FeedRefreshException
                     ? $exception
@@ -78,6 +90,12 @@ class FeedRefreshService
                         previous: $exception,
                     );
                 $this->markFailed($feed, $failure->getMessage());
+                $refresh->update([
+                    'status' => 'failed',
+                    'error' => $failure->getMessage(),
+                    'retryable' => $failure->retryable,
+                    'completed_at' => now(),
+                ]);
 
                 if ($only) {
                     throw $failure;

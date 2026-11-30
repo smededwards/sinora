@@ -20,6 +20,8 @@ const articles = ref([]);
 const loading = ref(true);
 const refreshing = ref(false);
 const retryingFeedId = ref(null);
+const loadingFeedHistoryId = ref(null);
+const feedHistory = ref({});
 const retryingArticleId = ref(null);
 const downloadingFeedId = ref(null);
 const downloadingTagId = ref(null);
@@ -636,6 +638,31 @@ async function retryFeed(feed) {
 }
 
 /**
+ * Load or hide the recent refresh history for one feed.
+ *
+ * @param {Object} feed The feed whose history should be displayed.
+ * @returns {Promise<void>} Resolves when the history has been loaded.
+ */
+async function toggleFeedHistory(feed) {
+    if (feedHistory.value[feed.id]) {
+        const nextHistory = { ...feedHistory.value };
+        delete nextHistory[feed.id];
+        feedHistory.value = nextHistory;
+        return;
+    }
+
+    loadingFeedHistoryId.value = feed.id;
+    try {
+        const history = await request(`/feeds/${feed.id}/refresh-history`);
+        feedHistory.value = { ...feedHistory.value, [feed.id]: history };
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        loadingFeedHistoryId.value = null;
+    }
+}
+
+/**
  * Download every article currently available in one feed.
  *
  * @param {Object} feed The feed whose articles should be stored locally.
@@ -993,6 +1020,17 @@ onMounted(async () => {
                         <button v-if="feed.health_status === 'error'" class="feed-retry" type="button" :disabled="retryingFeedId === feed.id" @click="retryFeed(feed)">
                             {{ retryingFeedId === feed.id ? 'Queueing…' : 'Retry feed' }}
                         </button>
+                        <button class="feed-history-toggle" type="button" :disabled="loadingFeedHistoryId === feed.id" @click="toggleFeedHistory(feed)">
+                            {{ loadingFeedHistoryId === feed.id ? 'Loading history…' : (feedHistory[feed.id] ? 'Hide refresh history' : 'View refresh history') }}
+                        </button>
+                        <ol v-if="feedHistory[feed.id]" class="feed-history" :aria-label="`Refresh history for ${feed.title}`">
+                            <li v-for="refreshRun in feedHistory[feed.id]" :key="refreshRun.id">
+                                <span :class="`feed-history-status feed-history-status-${refreshRun.status}`">{{ refreshRun.status }}</span>
+                                <time :datetime="refreshRun.created_at">{{ new Date(refreshRun.created_at).toLocaleString() }}</time>
+                                <span v-if="refreshRun.status === 'succeeded'">{{ refreshRun.articles_count }} articles</span>
+                                <span v-else-if="refreshRun.error" class="feed-history-error">{{ refreshRun.error }}</span>
+                            </li>
+                        </ol>
                         <button class="feed-download" type="button" :disabled="downloadingFeedId === feed.id" @click="downloadFeed(feed)">
                             {{ downloadingFeedId === feed.id ? 'Downloading…' : 'Download feed' }}
                         </button>
