@@ -2,10 +2,14 @@ package com.sinora.reader;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +19,7 @@ import java.nio.charset.StandardCharsets;
  */
 public class MainActivity extends Activity {
     private WebView webView;
+    private OnBackInvokedCallback backCallback;
 
     /**
      * Create the WebView and open the configured Sinora URL.
@@ -29,9 +34,16 @@ public class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
         webView.setWebViewClient(new WebViewClient());
         setContentView(webView);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backCallback = this::handleBack;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                backCallback
+            );
+        }
 
         webView.loadUrl(sharedUrl(getIntent()));
     }
@@ -40,13 +52,38 @@ public class MainActivity extends Activity {
      * Preserve normal browser-style back navigation inside the shell.
      */
     @Override
-    public void onBackPressed() {
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            handleBack();
+
+            return true;
+        }
+
+        return super.onKeyDown(keyCode, event);
+    }
+
+    /**
+     * Navigate within the WebView before allowing the activity to close.
+     */
+    private void handleBack() {
         if (webView.canGoBack()) {
             webView.goBack();
             return;
         }
 
-        super.onBackPressed();
+        finish();
+    }
+
+    /**
+     * Release the Android 13+ back callback with the activity.
+     */
+    @Override
+    protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+        }
+
+        super.onDestroy();
     }
 
     /**
