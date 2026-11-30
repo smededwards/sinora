@@ -5,6 +5,8 @@ import { listOfflineArticles, removeOfflineArticle, saveOfflineArticle } from '.
 const tokenKey = 'sinora_token';
 const captureQueueKey = 'sinora_capture_queue';
 const automaticOfflineKey = 'sinora_automatic_offline_downloads';
+const syncMutationQueueKey = 'sinora_sync_mutations';
+const syncCursorKey = 'sinora_sync_cursor';
 const token = ref(localStorage.getItem(tokenKey));
 const email = ref('sinora@example.test');
 const password = ref('password');
@@ -27,6 +29,7 @@ const activeFilter = ref('latest');
 const selectedArticle = ref(null);
 const searchQuery = ref('');
 const automaticOffline = ref(readAutomaticOfflinePreferences());
+const pendingSyncCount = ref(readSyncMutationQueue().length);
 
 const sharedParameters = new URLSearchParams(window.location.search);
 const sharedValue = sharedParameters.get('url') || sharedParameters.get('text') || '';
@@ -121,6 +124,7 @@ async function signIn() {
         token.value = data.token;
         localStorage.setItem(tokenKey, data.token);
         await loadReader();
+        await syncStateAfterReconnect();
     } catch (error) {
         loginError.value = error.message;
     }
@@ -161,6 +165,44 @@ function readAutomaticOfflinePreferences() {
  */
 function writeAutomaticOfflinePreferences() {
     localStorage.setItem(automaticOfflineKey, JSON.stringify(automaticOffline.value));
+}
+
+/**
+ * Read pending article-state mutations from browser storage.
+ *
+ * @returns {Array<{id: string, type: string, payload: Object}>} Pending mutations.
+ */
+function readSyncMutationQueue() {
+    try {
+        const queue = JSON.parse(localStorage.getItem(syncMutationQueueKey) || '[]');
+
+        return Array.isArray(queue) ? queue : [];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Persist pending article-state mutations in browser storage.
+ *
+ * @param {Array<{id: string, type: string, payload: Object}>} queue Pending mutations.
+ * @returns {void}
+ */
+function writeSyncMutationQueue(queue) {
+    localStorage.setItem(syncMutationQueueKey, JSON.stringify(queue));
+    pendingSyncCount.value = queue.length;
+}
+
+/**
+ * Queue one article-state mutation for the next online sync.
+ *
+ * @param {Object} payload The article state change to apply on the server.
+ * @returns {void}
+ */
+function queueSyncMutation(payload) {
+    const queue = readSyncMutationQueue();
+    queue.push({ id: crypto.randomUUID(), type: 'article_state', payload });
+    writeSyncMutationQueue(queue);
 }
 
 /**
@@ -395,6 +437,62 @@ async function flushCaptureQueue() {
 
     if (hadPendingCaptures && pendingCaptureCount.value === 0) {
         actionMessage.value = 'Offline captures synced.';
+    }
+}
+
+/**
+ * Apply pulled server state to articles currently loaded in the reader.
+ *
+ * @param {Array<Object>} states State records returned by the sync endpoint.
+ * @returns {void}
+ */
+function applyPulledArticleStates(states) {
+    const stateByArticleId = new Map(states.map((state) => [state.article_id, state]));
+    articles.value.forEach((article) => {
+        const state = stateByArticleId.get(article.id);
+        if (state) {
+            Object.assign(article, state);
+        }
+    });
+
+    if (selectedArticle.value) {
+        const state = stateByArticleId.get(selectedArticle.value.id);
+        if (state) {
+            Object.assign(selectedArticle.value, state);
+        }
+    }
+}
+
+/**
+ * Push queued mutations and pull server state after reconnecting.
+ *
+ * @returns {Promise<void>} Resolves when the sync cursor has advanced.
+ */
+async function syncStateAfterReconnect() {
+    if (!token.value || navigator.onLine === false) {
+        return;
+    }
+
+    try {
+        const queue = readSyncMutationQueue();
+        if (queue.length > 0) {
+            const data = await request('/sync/push', {
+                method: 'POST',
+                body: JSON.stringify({ mutations: queue.slice(0, 100) }),
+            });
+            const acknowledged = new Set([...(data.accepted || []), ...(data.ignored || [])]);
+            writeSyncMutationQueue(queue.filter((mutation) => !acknowledged.has(mutation.id)));
+        }
+
+        const cursor = localStorage.getItem(syncCursorKey);
+        const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+        const data = await request(`/sync/pull${query}`);
+        applyPulledArticleStates(data.article_states || []);
+        localStorage.setItem(syncCursorKey, data.cursor);
+    } catch (error) {
+        if (!isNetworkFailure(error)) {
+            actionMessage.value = error.message;
+        }
     }
 }
 
@@ -637,13 +735,35 @@ async function syncAutomaticOfflineDownloads() {
  * @returns {Promise<void>} Resolves when the local article state is updated.
  */
 async function updateState(article, state) {
+    const payload = {
+        article_id: article.id,
+        ...state,
+        client_updated_at: new Date().toISOString(),
+    };
+
+    if (navigator.onLine === false) {
+        Object.assign(article, state);
+        queueSyncMutation(payload);
+        actionMessage.value = 'State saved offline; it will sync when online.';
+        return;
+    }
+
     try {
-        await request(`/articles/${article.id}/state`, {
-            method: 'PATCH',
-            body: JSON.stringify(state),
+        await request('/sync/push', {
+            method: 'POST',
+            body: JSON.stringify({
+                mutations: [{ id: crypto.randomUUID(), type: 'article_state', payload }],
+            }),
         });
         Object.assign(article, state);
     } catch (error) {
+        if (isNetworkFailure(error)) {
+            Object.assign(article, state);
+            queueSyncMutation(payload);
+            actionMessage.value = 'State saved offline; it will sync when online.';
+            return;
+        }
+
         actionMessage.value = error.message;
     }
 }
@@ -659,6 +779,11 @@ async function download(article) {
         if (navigator.onLine === false) {
             article.downloaded_at = new Date().toISOString();
             await saveOfflineArticle(article);
+            queueSyncMutation({
+                article_id: article.id,
+                downloaded_at: article.downloaded_at,
+                client_updated_at: new Date().toISOString(),
+            });
             actionMessage.value = 'Article saved locally for offline reading.';
             return;
         }
@@ -668,6 +793,18 @@ async function download(article) {
         article.downloaded_at = data.downloaded_at;
         actionMessage.value = 'Article downloaded for offline reading.';
     } catch (error) {
+        if (isNetworkFailure(error)) {
+            article.downloaded_at = new Date().toISOString();
+            await saveOfflineArticle(article);
+            queueSyncMutation({
+                article_id: article.id,
+                downloaded_at: article.downloaded_at,
+                client_updated_at: new Date().toISOString(),
+            });
+            actionMessage.value = 'Article saved offline; it will sync when online.';
+            return;
+        }
+
         actionMessage.value = error.message;
     }
 }
@@ -680,15 +817,36 @@ async function download(article) {
  */
 async function removeDownload(article) {
     removingDownloadId.value = article.id;
+    let queuedForSync = false;
     try {
         if (navigator.onLine) {
-            await request(`/articles/${article.id}/download`, { method: 'DELETE' });
+            try {
+                await request(`/articles/${article.id}/download`, { method: 'DELETE' });
+            } catch (error) {
+                if (!isNetworkFailure(error)) {
+                    throw error;
+                }
+
+                queueSyncMutation({
+                    article_id: article.id,
+                    downloaded_at: null,
+                    client_updated_at: new Date().toISOString(),
+                });
+                queuedForSync = true;
+            }
+        } else {
+            queueSyncMutation({
+                article_id: article.id,
+                downloaded_at: null,
+                client_updated_at: new Date().toISOString(),
+            });
+            queuedForSync = true;
         }
         await removeOfflineArticle(article);
         article.downloaded_at = null;
-        actionMessage.value = navigator.onLine
-            ? 'Article removed from offline reading.'
-            : 'Article removed locally; server state will sync when online.';
+        actionMessage.value = queuedForSync
+            ? 'Article removed locally; server state will sync when online.'
+            : 'Article removed from offline reading.';
         if (activeFilter.value === 'downloads') {
             await loadReader('downloads');
         }
@@ -723,12 +881,14 @@ async function capture() {
  */
 async function handleOnline() {
     await flushCaptureQueue();
+    await syncStateAfterReconnect();
     await syncAutomaticOfflineDownloads();
 }
 
 onMounted(async () => {
     window.addEventListener('online', handleOnline);
     await loadReader();
+    await syncStateAfterReconnect();
     await syncAutomaticOfflineDownloads();
 });
 </script>
@@ -820,6 +980,7 @@ onMounted(async () => {
                 <button v-if="searchQuery" class="quiet-button" type="button" @click="clearSearch">Clear</button>
             </form>
             <p v-if="pendingCaptureCount" class="status">{{ pendingCaptureCount }} capture{{ pendingCaptureCount === 1 ? '' : 's' }} waiting to sync.</p>
+            <p v-if="pendingSyncCount" class="status">{{ pendingSyncCount }} state change{{ pendingSyncCount === 1 ? '' : 's' }} waiting to sync.</p>
             <p v-if="actionMessage" class="status" role="status">{{ actionMessage }}</p>
             <article v-if="selectedArticle" class="article-reader">
                 <p class="article-source">{{ selectedArticle.feed?.title }}</p>
