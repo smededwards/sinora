@@ -182,6 +182,68 @@ class SyncApiTest extends TestCase
     }
 
     /**
+     * Verify that an offline article state mutation reconciles after reconnecting.
+     */
+    public function test_offline_article_state_reconciles_after_reconnect(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        $article = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'offline-reconnect',
+            'title' => 'Offline reconnect article',
+            'url' => 'https://example.test/offline-reconnect',
+        ]);
+
+        try {
+            Carbon::setTestNow('2026-11-30 13:00:00');
+            $initialPull = $this->actingAs($user, 'sanctum')
+                ->getJson('/api/sync/pull')
+                ->assertOk();
+        } finally {
+            Carbon::setTestNow();
+        }
+        $cursor = $initialPull->json('cursor');
+        Carbon::setTestNow('2026-11-30 13:01:00');
+        $mutation = [
+            'id' => 'offline-reconnect-state',
+            'type' => 'article_state',
+            'payload' => [
+                'article_id' => $article->id,
+                'is_read' => true,
+                'client_updated_at' => '2026-11-30T13:00:00Z',
+            ],
+        ];
+
+        try {
+            $this->actingAs($user, 'sanctum')
+                ->postJson('/api/sync/push', ['mutations' => [$mutation]])
+                ->assertOk()
+                ->assertJson(['accepted' => ['offline-reconnect-state'], 'ignored' => []]);
+
+            $this->assertDatabaseHas('article_states', [
+                'user_id' => $user->id,
+                'article_id' => $article->id,
+                'is_read' => true,
+            ]);
+
+            $this->actingAs($user, 'sanctum')
+                ->getJson('/api/sync/pull?cursor='.urlencode($cursor))
+                ->assertOk()
+                ->assertJsonCount(1, 'article_states')
+                ->assertJsonPath('article_states.0.article_id', $article->id)
+                ->assertJsonPath('article_states.0.is_read', true);
+
+            $this->actingAs($user, 'sanctum')
+                ->postJson('/api/sync/push', ['mutations' => [$mutation]])
+                ->assertOk()
+                ->assertJson(['accepted' => [], 'ignored' => ['offline-reconnect-state']]);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    /**
      * Verify that writes after a pull watermark are returned by the next pull.
      */
     public function test_sync_pull_uses_a_stable_watermark(): void
