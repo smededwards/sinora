@@ -30,6 +30,10 @@ const feedHistory = ref({});
 const retryingArticleId = ref(null);
 const downloadingFeedId = ref(null);
 const downloadingTagId = ref(null);
+const editingTagId = ref(null);
+const editingTagName = ref('');
+const savingTagId = ref(null);
+const deletingTagId = ref(null);
 const removingDownloadId = ref(null);
 const exportingOpml = ref(false);
 const pendingCaptureCount = ref(readCaptureQueue().length);
@@ -328,6 +332,82 @@ async function toggleAutomaticTag(tag) {
     automaticOffline.value = { ...automaticOffline.value, tagIds: [...tagIds] };
     writeAutomaticOfflinePreferences();
     await downloadTag(tag);
+}
+
+/**
+ * Start editing a tag name in the sidebar.
+ *
+ * @param {Object} tag The tag to edit.
+ * @returns {void}
+ */
+function startTagEdit(tag) {
+    editingTagId.value = tag.id;
+    editingTagName.value = tag.name;
+}
+
+/**
+ * Cancel the active tag rename.
+ *
+ * @returns {void}
+ */
+function cancelTagEdit() {
+    editingTagId.value = null;
+    editingTagName.value = '';
+}
+
+/**
+ * Persist a tag rename and refresh the sidebar data.
+ *
+ * @param {Object} tag The tag to rename.
+ * @returns {Promise<void>} Resolves when the tag has been updated.
+ */
+async function saveTag(tag) {
+    if (!editingTagName.value.trim()) {
+        return;
+    }
+
+    savingTagId.value = tag.id;
+    try {
+        await request('/tags/' + tag.id, {
+            method: 'PATCH',
+            body: JSON.stringify({ name: editingTagName.value.trim() }),
+        });
+        cancelTagEdit();
+        actionMessage.value = 'Tag renamed.';
+        await loadReader(activeFilter.value);
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        savingTagId.value = null;
+    }
+}
+
+/**
+ * Delete a tag after confirmation without removing its feeds.
+ *
+ * @param {Object} tag The tag to delete.
+ * @returns {Promise<void>} Resolves when the tag has been removed.
+ */
+async function deleteTag(tag) {
+    if (!window.confirm('Delete the "' + tag.name + '" tag? Feeds will be kept.')) {
+        return;
+    }
+
+    deletingTagId.value = tag.id;
+    try {
+        await request('/tags/' + tag.id, { method: 'DELETE' });
+        automaticOffline.value = {
+            ...automaticOffline.value,
+            tagIds: automaticOffline.value.tagIds.filter((tagId) => tagId !== tag.id),
+        };
+        writeAutomaticOfflinePreferences();
+        actionMessage.value = 'Tag deleted; feeds were kept.';
+        await loadReader(activeFilter.value);
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        deletingTagId.value = null;
+    }
 }
 
 /**
@@ -1157,12 +1237,28 @@ onUnmounted(() => {
             <section v-if="tags.length" class="feed-list" aria-labelledby="tags-heading">
                 <h2 id="tags-heading">Tags</h2>
                 <div v-for="tag in tags" :key="tag.id" class="feed-entry">
-                    <div class="feed-link"><span>{{ tag.name }}</span></div>
+                    <div v-if="editingTagId === tag.id" class="tag-edit-form">
+                        <label class="sr-only" :for="'tag-name-' + tag.id">Rename {{ tag.name }}</label>
+                        <input :id="'tag-name-' + tag.id" v-model="editingTagName" type="text" maxlength="100">
+                        <div class="tag-actions">
+                            <button class="feed-download" type="button" :disabled="savingTagId === tag.id" @click="saveTag(tag)">
+                                {{ savingTagId === tag.id ? 'Saving…' : 'Save' }}
+                            </button>
+                            <button class="feed-download" type="button" @click="cancelTagEdit">Cancel</button>
+                        </div>
+                    </div>
+                    <div v-else class="feed-link">
+                        <span>{{ tag.name }}</span>
+                        <button class="feed-download" type="button" @click="startTagEdit(tag)">Rename</button>
+                    </div>
                     <button class="feed-download" type="button" :disabled="downloadingTagId === tag.id" @click="downloadTag(tag)">
                         {{ downloadingTagId === tag.id ? 'Downloading…' : 'Download tag' }}
                     </button>
                     <button class="feed-download" type="button" @click="toggleAutomaticTag(tag)">
                         {{ isAutomaticTag(tag) ? 'Stop automatic offline' : 'Keep offline automatically' }}
+                    </button>
+                    <button class="feed-download" type="button" :disabled="deletingTagId === tag.id" @click="deleteTag(tag)">
+                        {{ deletingTagId === tag.id ? 'Deleting…' : 'Delete tag' }}
                     </button>
                 </div>
             </section>
