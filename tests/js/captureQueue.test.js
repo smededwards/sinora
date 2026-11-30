@@ -48,3 +48,14 @@ test('flushCaptureQueue sends in order and retains failures for reconnect', asyn
     assert.deepEqual(result.remaining, [queue[1], queue[2]]);
     assert.equal(result.error.message, 'offline');
 });
+
+test('flushCaptureQueue safely handles an empty queue', async () => {
+    let sendCount = 0;
+    const result = await flushCaptureQueue([], async () => {
+        sendCount += 1;
+    });
+
+    assert.equal(sendCount, 0);
+    assert.deepEqual(result.remaining, []);
+    assert.equal(result.error, null);
+});

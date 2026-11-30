@@ -559,7 +559,7 @@ async function flushCaptureQueue() {
 
     if (result.error) {
         if (!isNetworkFailure(result.error)) {
-            actionMessage.value = result.error.message;
+            actionMessage.value = result.error?.message || 'Unable to sync offline captures.';
         }
 
         return;
