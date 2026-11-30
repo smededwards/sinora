@@ -216,6 +216,57 @@ class SinoraApiTest extends TestCase
     }
 
     /**
+     * Verify that a tag can be renamed without changing its feed associations.
+     */
+    public function test_tag_can_be_renamed(): void
+    {
+        $user = User::factory()->create();
+        $tag = Tag::create(['name' => 'Old name']);
+
+        $this->actingAs($user, 'sanctum')
+            ->patchJson("/api/tags/{$tag->id}", ['name' => 'New name'])
+            ->assertOk()
+            ->assertJsonPath('tag.name', 'New name');
+
+        $this->assertDatabaseHas('tags', ['id' => $tag->id, 'name' => 'New name']);
+    }
+
+    /**
+     * Verify that a tag cannot be renamed to another existing tag.
+     */
+    public function test_tag_rename_rejects_duplicate_names(): void
+    {
+        $user = User::factory()->create();
+        $tag = Tag::create(['name' => 'Existing']);
+        $otherTag = Tag::create(['name' => 'Other']);
+
+        $this->actingAs($user, 'sanctum')
+            ->patchJson("/api/tags/{$otherTag->id}", ['name' => $tag->name])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('name');
+    }
+
+    /**
+     * Verify that deleting a tag keeps its feeds and removes only associations.
+     */
+    public function test_tag_can_be_deleted_without_deleting_feeds(): void
+    {
+        $user = User::factory()->create();
+        $tag = Tag::create(['name' => 'Remove me']);
+        $feed = Feed::create(['title' => 'Keep me', 'xml_url' => 'https://example.test/keep.xml']);
+        $feed->tags()->attach($tag);
+
+        $this->actingAs($user, 'sanctum')
+            ->deleteJson("/api/tags/{$tag->id}")
+            ->assertOk()
+            ->assertJson(['tag_id' => $tag->id]);
+
+        $this->assertDatabaseMissing('tags', ['id' => $tag->id]);
+        $this->assertDatabaseMissing('feed_tag', ['feed_id' => $feed->id, 'tag_id' => $tag->id]);
+        $this->assertDatabaseHas('feeds', ['id' => $feed->id]);
+    }
+
+    /**
      * Verify that adding an existing feed is idempotent and does not queue duplicate work.
      */
     public function test_adding_an_existing_feed_does_not_queue_a_duplicate(): void

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add feeds from the reader with optional existing or new tag assignment and queued initial refresh.
+- Add inline tag rename and safe tag deletion without deleting associated feeds.
 - Validate captured URLs, including offline sync mutations, against the outbound request safety policy.
 - Refresh the reader visual system with Tailwind colour tokens, a consistent light reading canvas, warm yellow highlights, clearer active navigation, and stronger keyboard focus states.
 - Add user-selected automatic offline downloads for feeds and tags.

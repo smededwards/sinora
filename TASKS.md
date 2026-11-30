@@ -62,6 +62,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 ## v0.7.0 Feed management
 
 - [x] Add an RSS or Atom feed by URL, attach an existing or new tag, and queue its initial refresh.
+- [x] Rename and delete tags without deleting associated feeds.
 
 ## Post-audit quality sequence
 

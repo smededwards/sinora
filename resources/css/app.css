@@ -64,6 +64,10 @@ h2 { margin: 8px 0 26px; font: 600 2.2rem/1.15 var(--font-sans); letter-spacing:
 .feed-link { font-size: .9rem; border-bottom: 1px solid var(--color-sinora-line); }
 .feed-entry { border-bottom: 1px solid var(--color-sinora-line); padding: 10px 0; }
 .feed-entry .feed-link { border-bottom: 0; padding: 0; }
+.tag-edit-form { display: grid; gap: 6px; }
+.tag-edit-form input { width: 100%; min-height: 36px; border: 1px solid var(--color-sinora-line-strong); border-radius: 6px; background: var(--color-sinora-surface); color: inherit; padding: 7px 9px; font: inherit; }
+.tag-edit-form input:focus { outline: 2px solid var(--color-sinora-yellow); outline-offset: 2px; border-color: var(--color-sinora-yellow); }
+.tag-actions { display: flex; gap: 10px; }
 .feed-status { text-transform: capitalize; }
 .feed-status-error { color: var(--color-sinora-danger); }
 .feed-status-reachable { color: var(--color-sinora-yellow-soft); }

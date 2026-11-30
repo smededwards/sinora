@@ -147,6 +147,41 @@ class SinoraApiController extends Controller
     }
 
     /**
+     * Rename an existing feed tag.
+     *
+     * @param  Request  $request  The authenticated tag update request.
+     * @param  Tag  $tag  The tag to rename.
+     */
+    public function renameTag(Request $request, Tag $tag): JsonResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
+        $name = trim($data['name']);
+
+        if ($name === '') {
+            throw ValidationException::withMessages(['name' => 'Enter a tag name.']);
+        }
+        if (Tag::query()->where('name', $name)->where('id', '!=', $tag->id)->exists()) {
+            throw ValidationException::withMessages(['name' => 'That tag already exists.']);
+        }
+
+        $tag->update(['name' => $name]);
+
+        return response()->json(['tag' => $tag]);
+    }
+
+    /**
+     * Delete a tag without deleting its feeds or articles.
+     *
+     * @param  Tag  $tag  The tag to remove.
+     */
+    public function deleteTag(Tag $tag): JsonResponse
+    {
+        $tag->delete();
+
+        return response()->json(['tag_id' => $tag->id]);
+    }
+
+    /**
      * Return the user's article queue, optionally narrowed by reading state.
      *
      * @param  Request  $request  The authenticated article query request.

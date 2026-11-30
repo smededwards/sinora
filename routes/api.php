@@ -18,6 +18,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/feeds/{feed}/refresh-history', [SinoraApiController::class, 'feedRefreshHistory']);
     Route::post('/feeds/{feed}/download', [SinoraApiController::class, 'downloadFeed']);
     Route::post('/tags/{tag}/download', [SinoraApiController::class, 'downloadTag']);
+    Route::patch('/tags/{tag}', [SinoraApiController::class, 'renameTag']);
+    Route::delete('/tags/{tag}', [SinoraApiController::class, 'deleteTag']);
     Route::get('/articles', [SinoraApiController::class, 'articles']);
     Route::get('/articles/{article}', [SinoraApiController::class, 'article']);
     Route::post('/articles/{article}/extract', [SinoraApiController::class, 'extract']);
