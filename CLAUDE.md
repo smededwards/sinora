@@ -37,6 +37,9 @@ Add `127.0.0.1 app.sinora.local` to `/etc/hosts` and do not commit `.env` or loc
 - Every task must include observable acceptance criteria and a test plan.
 - Update `TASKS.md` and `CHANGELOG.md` when a task changes project status or user-facing behaviour.
 - Run `composer run lint:check`, `composer run analyse`, `php artisan test`, and `npm run build` before handoff.
+- Before opening a pull request, review the complete modified code for maintainability, sustainability, performance, accessibility, docblocks and comments, PHP coding standards, and DRY/KISS/YAGNI developer practices.
+- Run the full Ponytail review before opening the pull request, fix actionable findings, and record the result in the PR handoff. Do not open a PR while any required review or verification is incomplete unless the skipped check and risk are stated explicitly.
+- Keep each PR focused on one related group of changes and include regression tests with the change they protect. The user reviews and merges each PR before the next group begins.
 
 ## Code documentation
 
