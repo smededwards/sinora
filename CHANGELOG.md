@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add user-selected automatic offline downloads for feeds and tags.
+
 ## [0.1.0] - Unreleased
 
 ### Added

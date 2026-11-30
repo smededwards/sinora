@@ -42,6 +42,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [x] Add manual download for a feed or tag.
 - [x] Store feed content and optional featured image for downloaded articles.
 - [x] Add Downloads view and remove-download action.
+- [x] Add user-selected automatic offline downloads for feeds and tags.
 - [ ] Test airplane-mode reading on the Pixel 6.
 
 ## v0.5.0 Sync

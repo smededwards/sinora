@@ -4,6 +4,7 @@ import { listOfflineArticles, removeOfflineArticle, saveOfflineArticle } from '.
 
 const tokenKey = 'sinora_token';
 const captureQueueKey = 'sinora_capture_queue';
+const automaticOfflineKey = 'sinora_automatic_offline_downloads';
 const token = ref(localStorage.getItem(tokenKey));
 const email = ref('sinora@example.test');
 const password = ref('password');
@@ -25,6 +26,7 @@ const pendingCaptureCount = ref(readCaptureQueue().length);
 const activeFilter = ref('latest');
 const selectedArticle = ref(null);
 const searchQuery = ref('');
+const automaticOffline = ref(readAutomaticOfflinePreferences());
 
 const sharedParameters = new URLSearchParams(window.location.search);
 const sharedValue = sharedParameters.get('url') || sharedParameters.get('text') || '';
@@ -132,6 +134,97 @@ function signOut() {
     localStorage.removeItem(tokenKey);
     feeds.value = [];
     articles.value = [];
+}
+
+/**
+ * Read the user's automatic offline selections from browser storage.
+ *
+ * @returns {{feedIds: Array<number>, tagIds: Array<number>}} Stored selections.
+ */
+function readAutomaticOfflinePreferences() {
+    try {
+        const preferences = JSON.parse(localStorage.getItem(automaticOfflineKey) || '{}');
+
+        return {
+            feedIds: Array.isArray(preferences.feedIds) ? preferences.feedIds.filter(Number.isInteger) : [],
+            tagIds: Array.isArray(preferences.tagIds) ? preferences.tagIds.filter(Number.isInteger) : [],
+        };
+    } catch {
+        return { feedIds: [], tagIds: [] };
+    }
+}
+
+/**
+ * Persist the user's automatic offline selections in browser storage.
+ *
+ * @returns {void}
+ */
+function writeAutomaticOfflinePreferences() {
+    localStorage.setItem(automaticOfflineKey, JSON.stringify(automaticOffline.value));
+}
+
+/**
+ * Check whether a feed is selected for automatic offline downloads.
+ *
+ * @param {Object} feed The feed to inspect.
+ * @returns {boolean} Whether the feed is selected.
+ */
+function isAutomaticFeed(feed) {
+    return automaticOffline.value.feedIds.includes(feed.id);
+}
+
+/**
+ * Check whether a tag is selected for automatic offline downloads.
+ *
+ * @param {Object} tag The tag to inspect.
+ * @returns {boolean} Whether the tag is selected.
+ */
+function isAutomaticTag(tag) {
+    return automaticOffline.value.tagIds.includes(tag.id);
+}
+
+/**
+ * Add or remove a feed from the automatic offline selection.
+ *
+ * @param {Object} feed The feed whose selection should change.
+ * @returns {Promise<void>} Resolves when an enabled feed has been downloaded.
+ */
+async function toggleAutomaticFeed(feed) {
+    const feedIds = new Set(automaticOffline.value.feedIds);
+    if (feedIds.has(feed.id)) {
+        feedIds.delete(feed.id);
+        automaticOffline.value = { ...automaticOffline.value, feedIds: [...feedIds] };
+        writeAutomaticOfflinePreferences();
+        actionMessage.value = `Stopped automatic offline downloads for ${feed.title}.`;
+        return;
+    }
+
+    feedIds.add(feed.id);
+    automaticOffline.value = { ...automaticOffline.value, feedIds: [...feedIds] };
+    writeAutomaticOfflinePreferences();
+    await downloadFeed(feed);
+}
+
+/**
+ * Add or remove a tag from the automatic offline selection.
+ *
+ * @param {Object} tag The tag whose selection should change.
+ * @returns {Promise<void>} Resolves when an enabled tag has been downloaded.
+ */
+async function toggleAutomaticTag(tag) {
+    const tagIds = new Set(automaticOffline.value.tagIds);
+    if (tagIds.has(tag.id)) {
+        tagIds.delete(tag.id);
+        automaticOffline.value = { ...automaticOffline.value, tagIds: [...tagIds] };
+        writeAutomaticOfflinePreferences();
+        actionMessage.value = `Stopped automatic offline downloads for ${tag.name}.`;
+        return;
+    }
+
+    tagIds.add(tag.id);
+    automaticOffline.value = { ...automaticOffline.value, tagIds: [...tagIds] };
+    writeAutomaticOfflinePreferences();
+    await downloadTag(tag);
 }
 
 /**
@@ -447,24 +540,29 @@ async function retryFeed(feed) {
  * Download every article currently available in one feed.
  *
  * @param {Object} feed The feed whose articles should be stored locally.
- * @returns {Promise<void>} Resolves when the feed download is complete.
+ * @param {boolean} silent Whether to suppress the per-feed status message.
+ * @returns {Promise<boolean>} Whether the feed download completed.
  */
-async function downloadFeed(feed) {
+async function downloadFeed(feed, silent = false) {
     if (navigator.onLine === false) {
         actionMessage.value = 'Connect to Sinora before downloading a feed.';
-        return;
+        return false;
     }
 
     downloadingFeedId.value = feed.id;
     try {
         const data = await request(`/feeds/${feed.id}/download`, { method: 'POST' });
         await Promise.all(data.articles.map((article) => saveOfflineArticle(article)));
-        actionMessage.value = `${data.downloaded} article${data.downloaded === 1 ? '' : 's'} downloaded from ${feed.title}.`;
+        if (!silent) {
+            actionMessage.value = `${data.downloaded} article${data.downloaded === 1 ? '' : 's'} downloaded from ${feed.title}.`;
+        }
         if (activeFilter.value === 'downloads') {
             await loadReader('downloads');
         }
+        return true;
     } catch (error) {
         actionMessage.value = error.message;
+        return false;
     } finally {
         downloadingFeedId.value = null;
     }
@@ -474,27 +572,61 @@ async function downloadFeed(feed) {
  * Download every article belonging to a tag's feeds.
  *
  * @param {Object} tag The tag whose articles should be stored locally.
- * @returns {Promise<void>} Resolves when the tag download is complete.
+ * @param {boolean} silent Whether to suppress the per-tag status message.
+ * @returns {Promise<boolean>} Whether the tag download completed.
  */
-async function downloadTag(tag) {
+async function downloadTag(tag, silent = false) {
     if (navigator.onLine === false) {
         actionMessage.value = 'Connect to Sinora before downloading a tag.';
-        return;
+        return false;
     }
 
     downloadingTagId.value = tag.id;
     try {
         const data = await request(`/tags/${tag.id}/download`, { method: 'POST' });
         await Promise.all(data.articles.map((article) => saveOfflineArticle(article)));
-        actionMessage.value = `${data.downloaded} article${data.downloaded === 1 ? '' : 's'} downloaded for ${tag.name}.`;
+        if (!silent) {
+            actionMessage.value = `${data.downloaded} article${data.downloaded === 1 ? '' : 's'} downloaded for ${tag.name}.`;
+        }
         if (activeFilter.value === 'downloads') {
             await loadReader('downloads');
         }
+        return true;
     } catch (error) {
         actionMessage.value = error.message;
+        return false;
     } finally {
         downloadingTagId.value = null;
     }
+}
+
+/**
+ * Download all currently selected feeds and tags for offline reading.
+ *
+ * @returns {Promise<void>} Resolves after the selected scopes are processed.
+ */
+async function syncAutomaticOfflineDownloads() {
+    if (!token.value || navigator.onLine === false) {
+        return;
+    }
+
+    const selectedFeeds = feeds.value.filter((feed) => isAutomaticFeed(feed));
+    const selectedTags = tags.value.filter((tag) => isAutomaticTag(tag));
+    if (!selectedFeeds.length && !selectedTags.length) {
+        return;
+    }
+
+    actionMessage.value = 'Syncing automatic offline downloads…';
+    let allSynced = true;
+    for (const feed of selectedFeeds) {
+        allSynced = await downloadFeed(feed, true) && allSynced;
+    }
+    for (const tag of selectedTags) {
+        allSynced = await downloadTag(tag, true) && allSynced;
+    }
+    actionMessage.value = allSynced
+        ? 'Automatic offline downloads synced.'
+        : 'Automatic offline downloads partially synced.';
 }
 
 /**
@@ -589,13 +721,15 @@ async function capture() {
 /**
  * Flush pending captures when the browser regains connectivity.
  */
-function handleOnline() {
-    flushCaptureQueue();
+async function handleOnline() {
+    await flushCaptureQueue();
+    await syncAutomaticOfflineDownloads();
 }
 
-onMounted(() => {
+onMounted(async () => {
     window.addEventListener('online', handleOnline);
-    loadReader();
+    await loadReader();
+    await syncAutomaticOfflineDownloads();
 });
 </script>
 
@@ -639,6 +773,9 @@ onMounted(() => {
                         <button class="feed-download" type="button" :disabled="downloadingFeedId === feed.id" @click="downloadFeed(feed)">
                             {{ downloadingFeedId === feed.id ? 'Downloading…' : 'Download feed' }}
                         </button>
+                        <button class="feed-download" type="button" @click="toggleAutomaticFeed(feed)">
+                            {{ isAutomaticFeed(feed) ? 'Stop automatic offline' : 'Keep offline automatically' }}
+                        </button>
                         <time v-if="feed.last_fetched_at" class="feed-fetched" :datetime="feed.last_fetched_at">Fetched {{ new Date(feed.last_fetched_at).toLocaleString() }}</time>
                     </div>
             </section>
@@ -648,6 +785,9 @@ onMounted(() => {
                     <div class="feed-link"><span>{{ tag.name }}</span></div>
                     <button class="feed-download" type="button" :disabled="downloadingTagId === tag.id" @click="downloadTag(tag)">
                         {{ downloadingTagId === tag.id ? 'Downloading…' : 'Download tag' }}
+                    </button>
+                    <button class="feed-download" type="button" @click="toggleAutomaticTag(tag)">
+                        {{ isAutomaticTag(tag) ? 'Stop automatic offline' : 'Keep offline automatically' }}
                     </button>
                 </div>
             </section>
