@@ -64,5 +64,6 @@ docker compose exec laravel.test php artisan sinora:import-opml \
 composer run lint
 composer run analyse
 php artisan test
+npm run test:js
 npm run build
 ```

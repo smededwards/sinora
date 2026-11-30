@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { enqueueCapture, flushCaptureQueue as flushQueuedCaptures, readCaptureQueue as readStoredCaptureQueue } from '../captureQueue';
 import { listOfflineArticles, removeOfflineArticle, saveOfflineArticle } from '../offlineStore';
 
 const tokenKey = 'sinora_token';
@@ -481,12 +482,7 @@ async function clearSearch() {
  * @returns {Array<{url: string, title: string|null}>} Pending capture payloads.
  */
 function readCaptureQueue() {
-    try {
-        const queue = JSON.parse(localStorage.getItem(captureQueueKey) || '[]');
-        return Array.isArray(queue) ? queue : [];
-    } catch {
-        return [];
-    }
+    return readStoredCaptureQueue(localStorage, captureQueueKey);
 }
 
 /**
@@ -506,11 +502,7 @@ function writeCaptureQueue(queue) {
  * @param {string|null} title The optional page title.
  */
 function queueCapture(url, title = null) {
-    const queue = readCaptureQueue();
-    if (!queue.some((capture) => capture.url === url)) {
-        queue.push({ url, title });
-        writeCaptureQueue(queue);
-    }
+    writeCaptureQueue(enqueueCapture(readCaptureQueue(), url, title));
 }
 
 /**
@@ -559,22 +551,18 @@ async function flushCaptureQueue() {
 
     const queue = readCaptureQueue();
     const hadPendingCaptures = queue.length > 0;
-    while (queue.length > 0) {
-        try {
-            await request('/captures', {
-                method: 'POST',
-                body: JSON.stringify(queue[0]),
-            });
-            queue.shift();
-            writeCaptureQueue(queue);
-        } catch (error) {
-            if (isNetworkFailure(error)) {
-                return;
-            }
+    const result = await flushQueuedCaptures(queue, (capture) => request('/captures', {
+        method: 'POST',
+        body: JSON.stringify(capture),
+    }));
+    writeCaptureQueue(result.remaining);
 
-            actionMessage.value = error.message;
-            return;
+    if (result.error) {
+        if (!isNetworkFailure(result.error)) {
+            actionMessage.value = result.error.message;
         }
+
+        return;
     }
 
     if (hadPendingCaptures && pendingCaptureCount.value === 0) {
