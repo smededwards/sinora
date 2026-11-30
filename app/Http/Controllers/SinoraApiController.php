@@ -45,7 +45,15 @@ class SinoraApiController extends Controller
         $data = $request->validate([
             'xml_url' => ['required', 'url', 'max:768'],
             'tag_id' => ['nullable', 'integer', 'exists:tags,id'],
+            'tag_name' => ['nullable', 'string', 'max:100'],
         ]);
+
+        if (isset($data['tag_id'], $data['tag_name'])) {
+            throw ValidationException::withMessages(['tag_name' => 'Choose an existing tag or enter a new tag name.']);
+        }
+        if (isset($data['tag_name']) && trim($data['tag_name']) === '') {
+            throw ValidationException::withMessages(['tag_name' => 'Enter a tag name.']);
+        }
 
         try {
             $this->urlPolicy->assertAllowed($data['xml_url']);
@@ -63,8 +71,11 @@ class SinoraApiController extends Controller
                 ],
             );
 
-            if (isset($data['tag_id'])) {
-                $feed->tags()->syncWithoutDetaching([$data['tag_id']]);
+            $tag = isset($data['tag_id'])
+                ? Tag::query()->findOrFail($data['tag_id'])
+                : (isset($data['tag_name']) ? Tag::firstOrCreate(['name' => trim($data['tag_name'])]) : null);
+            if ($tag instanceof Tag) {
+                $feed->tags()->syncWithoutDetaching([$tag->id]);
             }
 
             return $feed;
