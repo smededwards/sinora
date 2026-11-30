@@ -1,13 +1,18 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { listOfflineArticles, removeOfflineArticle, saveOfflineArticle } from '../offlineStore';
 
 const tokenKey = 'sinora_token';
+const themeKey = 'sinora_theme';
 const captureQueueKey = 'sinora_capture_queue';
 const automaticOfflineKey = 'sinora_automatic_offline_downloads';
 const syncMutationQueueKey = 'sinora_sync_mutations';
 const syncCursorKey = 'sinora_sync_cursor';
 const token = ref(localStorage.getItem(tokenKey));
+const themePreference = ref(readThemePreference());
+const systemThemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+const systemTheme = ref(systemThemeQuery.matches ? 'dark' : 'light');
+const theme = computed(() => themePreference.value === 'system' ? systemTheme.value : themePreference.value);
 const email = ref('sinora@example.test');
 const password = ref('password');
 const captureUrl = ref('');
@@ -33,6 +38,8 @@ const selectedArticle = ref(null);
 const searchQuery = ref('');
 const automaticOffline = ref(readAutomaticOfflinePreferences());
 const pendingSyncCount = ref(readSyncMutationQueue().length);
+
+applyTheme(themePreference.value);
 
 const sharedParameters = new URLSearchParams(window.location.search);
 const sharedValue = sharedParameters.get('url') || sharedParameters.get('text') || '';
@@ -141,6 +148,53 @@ function signOut() {
     localStorage.removeItem(tokenKey);
     feeds.value = [];
     articles.value = [];
+}
+
+/**
+ * Read the user's saved colour theme, defaulting to the device preference.
+ *
+ * @returns {'system'|'light'|'dark'} The saved or default theme preference.
+ */
+function readThemePreference() {
+    const savedTheme = localStorage.getItem(themeKey);
+
+    return ['system', 'light', 'dark'].includes(savedTheme) ? savedTheme : 'system';
+}
+
+/**
+ * Apply a colour theme preference to the document root.
+ *
+ * @param {'system'|'light'|'dark'} selectedPreference The theme preference to apply.
+ * @returns {void}
+ */
+function applyTheme(selectedPreference) {
+    document.documentElement.dataset.theme = selectedPreference === 'system'
+        ? theme.value
+        : selectedPreference;
+}
+
+/**
+ * Toggle and persist the reader's colour theme.
+ *
+ * @returns {void}
+ */
+function toggleTheme() {
+    themePreference.value = theme.value === 'dark' ? 'light' : 'dark';
+    localStorage.setItem(themeKey, themePreference.value);
+    applyTheme(themePreference.value);
+}
+
+/**
+ * Keep the reader aligned with the device when no manual theme override exists.
+ *
+ * @param {MediaQueryListEvent} event The updated device colour preference.
+ * @returns {void}
+ */
+function handleSystemThemeChange(event) {
+    systemTheme.value = event.matches ? 'dark' : 'light';
+    if (themePreference.value === 'system') {
+        applyTheme('system');
+    }
 }
 
 /**
@@ -974,12 +1028,18 @@ async function handleOnline() {
 
 onMounted(async () => {
     window.addEventListener('online', handleOnline);
+    systemThemeQuery.addEventListener('change', handleSystemThemeChange);
     if (navigator.onLine === false && token.value) {
         activeFilter.value = 'downloads';
     }
     await loadReader(activeFilter.value);
     await syncStateAfterReconnect();
     await syncAutomaticOfflineDownloads();
+});
+
+onUnmounted(() => {
+    window.removeEventListener('online', handleOnline);
+    systemThemeQuery.removeEventListener('change', handleSystemThemeChange);
 });
 </script>
 
@@ -997,6 +1057,9 @@ onMounted(async () => {
                 <p v-if="loginError" class="error" role="alert">{{ loginError }}</p>
                 <button class="primary-button" type="submit">Sign in</button>
             </form>
+            <button class="quiet-button theme-toggle" type="button" :aria-label="theme === 'dark' ? 'Use light mode' : 'Use dark mode'" @click="toggleTheme">
+                {{ theme === 'dark' ? 'Light mode' : 'Dark mode' }}
+            </button>
         </section>
     </main>
     <main v-else class="sinora-shell">
@@ -1053,6 +1116,9 @@ onMounted(async () => {
                 </div>
             </section>
             <button class="quiet-button" type="button" @click="signOut">Sign out</button>
+            <button class="quiet-button theme-toggle" type="button" :aria-label="theme === 'dark' ? 'Use light mode' : 'Use dark mode'" @click="toggleTheme">
+                {{ theme === 'dark' ? 'Light mode' : 'Dark mode' }}
+            </button>
         </aside>
         <section id="latest" class="content" aria-labelledby="latest-heading">
             <header class="content-header">
