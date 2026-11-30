@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a queued backfill command for pending article extraction.
+
 - Add a mark-all-as-read action for active feeds.
 
 - Add reader-journey and native offline-store smoke coverage.
