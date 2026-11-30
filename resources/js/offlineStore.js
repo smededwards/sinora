@@ -3,6 +3,15 @@ const storeName = 'downloaded-articles';
 const databaseVersion = 1;
 
 /**
+ * Return the native Android store when the WebView bridge is available.
+ *
+ * @returns {Object|null} The native store bridge or null in a regular browser.
+ */
+function nativeStore() {
+    return window.SinoraNativeStore || null;
+}
+
+/**
  * Open the local article database and create its store when needed.
  *
  * @returns {Promise<IDBDatabase>} The opened local article database.
@@ -39,6 +48,12 @@ function localArticle(article) {
  * @returns {Promise<void>} Resolves after the article is stored.
  */
 export async function saveOfflineArticle(article) {
+    const native = nativeStore();
+    if (native) {
+        native.saveArticle(JSON.stringify(localArticle(article)));
+        return;
+    }
+
     const database = await openDatabase();
 
     await new Promise((resolve, reject) => {
@@ -56,6 +71,11 @@ export async function saveOfflineArticle(article) {
  * @returns {Promise<Array<Object>>} Articles stored for offline reading.
  */
 export async function listOfflineArticles() {
+    const native = nativeStore();
+    if (native) {
+        return JSON.parse(native.listArticles());
+    }
+
     const database = await openDatabase();
 
     const articles = await new Promise((resolve, reject) => {
@@ -76,6 +96,12 @@ export async function listOfflineArticles() {
  * @returns {Promise<void>} Resolves after the article is removed.
  */
 export async function removeOfflineArticle(article) {
+    const native = nativeStore();
+    if (native) {
+        native.removeArticle(`${article.feed_id}:${article.guid}`);
+        return;
+    }
+
     const database = await openDatabase();
 
     await new Promise((resolve, reject) => {

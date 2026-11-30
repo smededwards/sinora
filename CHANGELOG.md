@@ -35,6 +35,7 @@
 - Add authenticated pull/push sync endpoints with idempotent mutation IDs.
 - Add the eight recommended feeds to the seed list.
 - Add the Android offline API contract and local Docker volume isolation.
+- Add native SQLite storage for downloaded articles in the Android shell.
 
 ### Known limitations
 

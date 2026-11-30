@@ -38,10 +38,10 @@ not require one unbounded response or transaction.
 6. Open an article, return to the list, and confirm the stored content remains
    available.
 
-For the current JavaScript/PWA client, the local store is implemented with
-IndexedDB and uses a feed-scoped GUID key. A future native Android shell can
-replace this adapter with SQLite/Room while keeping the same article payload
-and API contract.
+The JavaScript/PWA client uses IndexedDB with a feed-scoped GUID key. The
+native Android shell exposes the same adapter through a small JavaScript bridge
+backed by platform SQLite, so the article payload and API contract stay the
+same across both clients.
 
 ## Later sync slice
 
