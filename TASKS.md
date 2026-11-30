@@ -54,7 +54,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 
 ## v0.6.0 Reliability
 
-- [ ] Add OPML export.
+- [x] Add OPML export.
 - [ ] Add retry/backoff and explicit parser error reporting.
 - [ ] Add feed refresh history and recovery controls.
 - [ ] Add production deployment notes and backup/restore checks.

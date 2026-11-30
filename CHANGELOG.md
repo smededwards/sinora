@@ -6,6 +6,7 @@
 - Resolve offline article state mutations with client-timestamp last-write-wins handling.
 - Synchronise queued article state and pulled server state after reconnecting.
 - Add an HTTPS-only Android WebView shell and debug APK build instructions.
+- Add authenticated OPML export with feed tags and source URLs.
 
 ## [0.1.0] - Unreleased
 
