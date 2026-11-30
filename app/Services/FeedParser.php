@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Carbon\Carbon;
 use SimpleXMLElement;
+use Throwable;
 
 class FeedParser
 {
@@ -43,7 +44,7 @@ class FeedParser
                 'author' => trim((string) ($item->author->name ?? $item->author ?? $item->creator ?? '')) ?: null,
                 'content' => trim($content) ?: null,
                 'image_url' => $image,
-                'published_at' => $date ? Carbon::parse($date) : null,
+                'published_at' => $this->parseDate($date),
             ];
         }
 
@@ -79,5 +80,24 @@ class FeedParser
         }
 
         return null;
+    }
+
+    /**
+     * Parse an item date without rejecting the rest of a valid feed.
+     *
+     * @param  string  $date  The publisher-provided date.
+     * @return Carbon|null The parsed date, or null when the value is invalid.
+     */
+    private function parseDate(string $date): ?Carbon
+    {
+        if ($date === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($date);
+        } catch (Throwable) {
+            return null;
+        }
     }
 }

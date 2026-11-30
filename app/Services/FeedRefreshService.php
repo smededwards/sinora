@@ -6,6 +6,7 @@ use App\Exceptions\FeedRefreshException;
 use App\Jobs\ExtractArticleContent;
 use App\Models\Article;
 use App\Models\Feed;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 class FeedRefreshService
@@ -31,7 +32,11 @@ class FeedRefreshService
                     ->get($feed->xml_url);
 
                 if (! $response->successful()) {
-                    throw new FeedRefreshException("HTTP {$response->status()} response from feed.");
+                    $status = $response->status();
+                    throw new FeedRefreshException(
+                        "HTTP {$status} response from feed.",
+                        retryable: $this->isRetryableStatus($status),
+                    );
                 }
 
                 $parsed = app(FeedParser::class)->parse($response->body());
@@ -65,11 +70,17 @@ class FeedRefreshService
                     'last_fetched_at' => now(),
                 ]);
             } catch (\Throwable $exception) {
-                $message = $this->errorMessage($feed, $exception);
-                $this->markFailed($feed, $message);
+                $failure = $exception instanceof FeedRefreshException
+                    ? $exception
+                    : new FeedRefreshException(
+                        $this->errorMessage($feed, $exception),
+                        retryable: $exception instanceof ConnectionException,
+                        previous: $exception,
+                    );
+                $this->markFailed($feed, $failure->getMessage());
 
                 if ($only) {
-                    throw new FeedRefreshException($message, previous: $exception);
+                    throw $failure;
                 }
             }
         }
@@ -85,6 +96,16 @@ class FeedRefreshService
             'last_error' => $message,
             'last_fetched_at' => now(),
         ]);
+    }
+
+    /**
+     * Determine whether an HTTP response is likely to recover on retry.
+     *
+     * @param  int  $status  The HTTP response status.
+     */
+    private function isRetryableStatus(int $status): bool
+    {
+        return $status === 408 || $status === 425 || $status === 429 || $status >= 500;
     }
 
     /**

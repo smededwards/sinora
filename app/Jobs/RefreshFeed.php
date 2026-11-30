@@ -2,20 +2,24 @@
 
 namespace App\Jobs;
 
+use App\Exceptions\FeedRefreshException;
 use App\Models\Feed;
 use App\Services\FeedRefreshService;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Throwable;
 
-class RefreshFeed implements ShouldQueue
+class RefreshFeed implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 3;
+
+    public int $uniqueFor = 3600;
 
     /**
      * Create a feed refresh job.
@@ -34,6 +38,12 @@ class RefreshFeed implements ShouldQueue
         try {
             $refresh->refresh($this->feed);
         } catch (Throwable $exception) {
+            if ($exception instanceof FeedRefreshException && ! $exception->retryable) {
+                $this->markFailed($exception);
+
+                return;
+            }
+
             $this->feed->refresh();
             $this->feed->update([
                 'health_status' => $this->attempts() < $this->tries ? 'pending' : 'error',
@@ -42,6 +52,16 @@ class RefreshFeed implements ShouldQueue
 
             throw $exception;
         }
+    }
+
+    /**
+     * Identify the feed whose queued refresh should be unique.
+     *
+     * @return string The unique queue lock key.
+     */
+    public function uniqueId(): string
+    {
+        return "feed:{$this->feed->id}";
     }
 
     /**
@@ -60,6 +80,16 @@ class RefreshFeed implements ShouldQueue
      * @param  Throwable  $exception  The final refresh failure.
      */
     public function failed(Throwable $exception): void
+    {
+        $this->markFailed($exception);
+    }
+
+    /**
+     * Persist a final refresh failure without changing retry state.
+     *
+     * @param  Throwable  $exception  The final refresh failure.
+     */
+    private function markFailed(Throwable $exception): void
     {
         $this->feed->refresh();
         $this->feed->update([
