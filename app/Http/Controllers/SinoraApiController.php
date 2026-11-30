@@ -32,7 +32,7 @@ class SinoraApiController extends Controller
      */
     public function feeds(): JsonResponse
     {
-        return response()->json(Feed::query()->with('tags')->orderBy('title')->get());
+        return response()->json(Feed::query()->where('subscribed', true)->with('tags')->orderBy('title')->get());
     }
 
     /**
@@ -74,21 +74,29 @@ class SinoraApiController extends Controller
             $tag = isset($data['tag_id'])
                 ? Tag::query()->findOrFail($data['tag_id'])
                 : (isset($data['tag_name']) ? Tag::firstOrCreate(['name' => trim($data['tag_name'])]) : null);
+            if (! $feed->subscribed) {
+                $feed->update([
+                    'subscribed' => true,
+                    'health_status' => 'pending',
+                    'last_error' => null,
+                ]);
+            }
             if ($tag instanceof Tag) {
                 $feed->tags()->syncWithoutDetaching([$tag->id]);
             }
 
             return $feed;
         });
+        $shouldQueue = $feed->wasRecentlyCreated || $feed->wasChanged('subscribed');
 
-        if ($feed->wasRecentlyCreated) {
+        if ($shouldQueue) {
             RefreshFeed::dispatch($feed);
         }
 
         return response()->json([
             'feed' => $feed->load('tags'),
-            'queued' => $feed->wasRecentlyCreated ? 1 : 0,
-        ], $feed->wasRecentlyCreated ? 202 : 200);
+            'queued' => $shouldQueue ? 1 : 0,
+        ], $shouldQueue ? 202 : 200);
     }
 
     /**
@@ -98,6 +106,10 @@ class SinoraApiController extends Controller
      */
     public function refreshFeed(Feed $feed): JsonResponse
     {
+        if (! $feed->subscribed) {
+            return response()->json(['message' => 'Feed is unsubscribed.'], 422);
+        }
+
         $feed->update([
             'health_status' => 'pending',
             'last_error' => null,
@@ -105,6 +117,21 @@ class SinoraApiController extends Controller
         RefreshFeed::dispatch($feed);
 
         return response()->json(['queued' => 1, 'feed_id' => $feed->id], 202);
+    }
+
+    /**
+     * Unsubscribe from a feed while preserving its articles and history.
+     *
+     * @param  Feed  $feed  The feed to unsubscribe.
+     */
+    public function unsubscribeFeed(Feed $feed): JsonResponse
+    {
+        $feed->update(['subscribed' => false]);
+
+        return response()->json([
+            'feed_id' => $feed->id,
+            'subscribed' => false,
+        ]);
     }
 
     /**
@@ -142,7 +169,7 @@ class SinoraApiController extends Controller
     public function downloadTag(Request $request, Tag $tag): JsonResponse
     {
         return $this->downloadPage($request, Article::query()
-            ->whereHas('feed.tags', fn ($query) => $query->whereKey($tag->id))
+            ->whereHas('feed', fn ($query) => $query->where('subscribed', true)->whereHas('tags', fn ($tagQuery) => $tagQuery->whereKey($tag->id)))
         );
     }
 
@@ -285,7 +312,7 @@ class SinoraApiController extends Controller
     public function refresh(): JsonResponse
     {
         $queued = 0;
-        Feed::query()->each(function (Feed $feed) use (&$queued): void {
+        Feed::query()->where('subscribed', true)->each(function (Feed $feed) use (&$queued): void {
             RefreshFeed::dispatch($feed);
             $queued++;
         });

@@ -63,6 +63,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 
 - [x] Add an RSS or Atom feed by URL, attach an existing or new tag, and queue its initial refresh.
 - [x] Rename and delete tags without deleting associated feeds.
+- [x] Unsubscribe feeds without deleting their articles or offline copies.
 
 ## Post-audit quality sequence
 

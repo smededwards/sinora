@@ -15,7 +15,7 @@ class OpmlController extends Controller
      */
     public function export(): Response
     {
-        $feeds = Feed::query()->with('tags')->orderBy('title')->get();
+        $feeds = Feed::query()->where('subscribed', true)->with('tags')->orderBy('title')->get();
         $tags = $feeds->flatMap->tags->unique('id')->sortBy('name');
         $feedsByTag = $tags->mapWithKeys(fn ($tag): array => [
             $tag->id => $feeds->filter(fn (Feed $feed): bool => $feed->tags->contains('id', $tag->id)),

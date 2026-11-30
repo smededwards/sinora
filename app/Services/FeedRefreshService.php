@@ -20,7 +20,9 @@ class FeedRefreshService
 
     public function refresh(?Feed $only = null): int
     {
-        $feeds = $only ? collect([$only]) : Feed::query()->get();
+        $feeds = $only
+            ? ($only->subscribed ? collect([$only]) : collect())
+            : Feed::query()->where('subscribed', true)->get();
         $articles = 0;
 
         foreach ($feeds as $feed) {
