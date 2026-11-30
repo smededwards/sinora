@@ -1,0 +1,55 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "76af7b646c4959f1c5e0c57738bcc5db",
+    "entities": [
+      {
+        "tableName": "downloaded_articles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`offline_key` TEXT NOT NULL, `feed_id` INTEGER NOT NULL, `guid` TEXT NOT NULL, `article_json` TEXT NOT NULL, `stored_at` TEXT NOT NULL, PRIMARY KEY(`offline_key`))",
+        "fields": [
+          {
+            "fieldPath": "offlineKey",
+            "columnName": "offline_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "feedId",
+            "columnName": "feed_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "guid",
+            "columnName": "guid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "articleJson",
+            "columnName": "article_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "storedAt",
+            "columnName": "stored_at",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "offline_key"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '76af7b646c4959f1c5e0c57738bcc5db')"
+    ]
+  }
+}
