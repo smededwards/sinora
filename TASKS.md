@@ -37,7 +37,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 ## v0.4.0 Offline
 
 - [x] Add a local IndexedDB article store for the PWA MVP.
-- [ ] Add a native Android SQLite article store when the native shell is introduced.
+- [x] Add a native Android SQLite article store when the native shell is introduced.
 - [x] Add manual download for an article.
 - [x] Add manual download for a feed or tag.
 - [x] Store feed content and optional featured image for downloaded articles.

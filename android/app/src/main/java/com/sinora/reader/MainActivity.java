@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
+import android.net.Uri;
+import android.webkit.WebResourceRequest;
 import android.view.KeyEvent;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -20,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 public class MainActivity extends Activity {
     private WebView webView;
     private OnBackInvokedCallback backCallback;
+    private NativeArticleStore nativeArticleStore;
 
     /**
      * Create the WebView and open the configured Sinora URL.
@@ -31,10 +34,30 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         webView = new WebView(this);
+        nativeArticleStore = new NativeArticleStore(this);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        webView.setWebViewClient(new WebViewClient());
+        webView.addJavascriptInterface(nativeArticleStore, "SinoraNativeStore");
+        webView.setWebViewClient(new WebViewClient() {
+            /**
+             * Keep external article pages outside the trusted Sinora WebView.
+             *
+             * @param view The WebView requesting navigation.
+             * @param request The requested navigation.
+             * @return Whether the navigation was handled by Android.
+             */
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (request.isForMainFrame() && !isTrustedUrl(request.getUrl())) {
+                    startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()));
+
+                    return true;
+                }
+
+                return false;
+            }
+        });
         setContentView(webView);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -46,6 +69,20 @@ public class MainActivity extends Activity {
         }
 
         webView.loadUrl(sharedUrl(getIntent()));
+    }
+
+    /**
+     * Check whether a URL belongs to the configured Sinora origin.
+     *
+     * @param url The URL requested by the WebView.
+     * @return True when the URL can access the native bridge.
+     */
+    private boolean isTrustedUrl(Uri url) {
+        Uri trustedUrl = Uri.parse(BuildConfig.SINORA_URL);
+
+        return trustedUrl.getScheme().equals(url.getScheme())
+            && trustedUrl.getHost().equals(url.getHost())
+            && trustedUrl.getPort() == url.getPort();
     }
 
     /**
@@ -81,6 +118,10 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+        }
+
+        if (nativeArticleStore != null) {
+            nativeArticleStore.close();
         }
 
         super.onDestroy();
