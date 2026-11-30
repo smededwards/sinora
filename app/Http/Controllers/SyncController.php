@@ -26,6 +26,13 @@ class SyncController extends Controller
             'mutations.*.id' => ['required', 'string', 'max:100'],
             'mutations.*.type' => ['required', 'in:article_state,capture'],
             'mutations.*.payload' => ['required', 'array'],
+            'mutations.*.payload.article_id' => ['sometimes', 'integer'],
+            'mutations.*.payload.is_read' => ['sometimes', 'boolean'],
+            'mutations.*.payload.is_saved' => ['sometimes', 'boolean'],
+            'mutations.*.payload.downloaded_at' => ['sometimes', 'nullable', 'date'],
+            'mutations.*.payload.client_updated_at' => ['sometimes', 'date'],
+            'mutations.*.payload.url' => ['sometimes', 'url'],
+            'mutations.*.payload.title' => ['sometimes', 'nullable', 'string'],
         ]);
         $accepted = [];
         $ignored = [];
@@ -74,7 +81,7 @@ class SyncController extends Controller
         $states = ArticleState::query()
             ->where('user_id', $userId)
             ->when($cursor, fn ($query) => $query->where('updated_at', '>', $cursor))
-            ->get(['article_id', 'is_read', 'is_saved', 'downloaded_at', 'updated_at']);
+            ->get(['article_id', 'is_read', 'is_saved', 'downloaded_at', 'client_updated_at', 'updated_at']);
         $captures = Capture::query()
             ->where('user_id', $userId)
             ->when($cursor, fn ($query) => $query->where('updated_at', '>', $cursor))
@@ -120,10 +127,25 @@ class SyncController extends Controller
             throw ValidationException::withMessages(['mutations' => 'Article state mutations require a state value.']);
         }
 
-        ArticleState::updateOrCreate(
-            ['user_id' => $request->user()->id, 'article_id' => (int) $articleId],
-            $state,
-        );
+        $clientUpdatedAt = isset($payload['client_updated_at'])
+            ? Carbon::parse($payload['client_updated_at'])
+            : now();
+        $articleState = ArticleState::firstOrNew([
+            'user_id' => $request->user()->id,
+            'article_id' => (int) $articleId,
+        ]);
+
+        $existingClientUpdatedAt = $articleState->client_updated_at;
+        if (
+            $articleState->exists
+            && $existingClientUpdatedAt !== null
+            && Carbon::parse((string) $existingClientUpdatedAt)->greaterThanOrEqualTo($clientUpdatedAt)
+        ) {
+            return;
+        }
+
+        $articleState->fill($state + ['client_updated_at' => $clientUpdatedAt]);
+        $articleState->save();
     }
 
     /**

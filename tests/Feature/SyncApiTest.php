@@ -7,6 +7,7 @@ use App\Models\ArticleState;
 use App\Models\Capture;
 use App\Models\Feed;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
 
@@ -31,7 +32,12 @@ class SyncApiTest extends TestCase
             'mutations' => [[
                 'id' => 'mutation-one',
                 'type' => 'article_state',
-                'payload' => ['article_id' => $article->id, 'is_read' => true, 'is_saved' => true],
+                'payload' => [
+                    'article_id' => $article->id,
+                    'is_read' => true,
+                    'is_saved' => true,
+                    'client_updated_at' => '2026-11-30T10:00:00Z',
+                ],
             ]],
         ];
 
@@ -52,6 +58,43 @@ class SyncApiTest extends TestCase
             'is_saved' => true,
         ]);
         $this->assertDatabaseCount('sync_mutations', 1);
+    }
+
+    /**
+     * Verify that an older offline mutation cannot overwrite newer article state.
+     */
+    public function test_sync_push_uses_last_write_wins_for_article_state(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        $article = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'last-write-wins',
+            'title' => 'Conflict article',
+            'url' => 'https://example.test/last-write-wins',
+        ]);
+        $newer = '2026-11-30T11:00:00Z';
+        $older = '2026-11-30T10:00:00Z';
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/sync/push', [
+            'mutations' => [[
+                'id' => 'newer-state',
+                'type' => 'article_state',
+                'payload' => ['article_id' => $article->id, 'is_read' => true, 'client_updated_at' => $newer],
+            ]],
+        ])->assertOk()->assertJson(['accepted' => ['newer-state']]);
+
+        $this->actingAs($user, 'sanctum')->postJson('/api/sync/push', [
+            'mutations' => [[
+                'id' => 'older-state',
+                'type' => 'article_state',
+                'payload' => ['article_id' => $article->id, 'is_read' => false, 'client_updated_at' => $older],
+            ]],
+        ])->assertOk()->assertJson(['accepted' => ['older-state']]);
+
+        $state = ArticleState::query()->where('user_id', $user->id)->where('article_id', $article->id)->firstOrFail();
+        $this->assertTrue($state->is_read);
+        $this->assertTrue(Carbon::parse($newer)->equalTo($state->client_updated_at));
     }
 
     /**
@@ -107,7 +150,7 @@ class SyncApiTest extends TestCase
             ->assertOk()
             ->assertJsonStructure([
                 'cursor',
-                'article_states' => [['article_id', 'is_read', 'is_saved', 'downloaded_at', 'updated_at']],
+                'article_states' => [['article_id', 'is_read', 'is_saved', 'downloaded_at', 'client_updated_at', 'updated_at']],
                 'captures' => [['url', 'title', 'status', 'updated_at']],
             ])
             ->assertJsonPath('article_states.0.article_id', $article->id)

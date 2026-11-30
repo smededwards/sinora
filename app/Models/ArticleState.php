@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ArticleState extends Model
 {
-    protected $fillable = ['user_id', 'article_id', 'is_read', 'is_saved', 'downloaded_at'];
+    protected $fillable = ['user_id', 'article_id', 'is_read', 'is_saved', 'downloaded_at', 'client_updated_at'];
 
     protected function casts(): array
     {
@@ -15,6 +15,7 @@ class ArticleState extends Model
             'is_read' => 'boolean',
             'is_saved' => 'boolean',
             'downloaded_at' => 'datetime',
+            'client_updated_at' => 'datetime',
         ];
     }
 
