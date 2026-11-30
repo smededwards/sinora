@@ -8,6 +8,7 @@
 - Add an HTTPS-only Android WebView shell and debug APK build instructions.
 - Add authenticated OPML export with feed tags and source URLs.
 - Add bounded feed refresh retries and clearer XML/parser error messages.
+- Add production deployment, backup, restore, and recovery guidance.
 
 ## [0.1.0] - Unreleased
 

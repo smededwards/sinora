@@ -6,6 +6,9 @@ See [MILESTONES.md](MILESTONES.md) for release slices and [TASKS.md](TASKS.md)
 for the current implementation ledger. User-facing changes are recorded in
 [CHANGELOG.md](CHANGELOG.md).
 
+Production deployment, backup, restore, and recovery checks are documented in
+[docs/production.md](docs/production.md).
+
 ## Local development
 
 The local app URL is `https://app.sinora.local`.
