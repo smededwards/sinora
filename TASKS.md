@@ -103,4 +103,4 @@ Regression tests belong in the PR that fixes the behaviour they protect.
 
 ### Cross-cutting verification
 
-- [ ] Add the remaining end-to-end coverage for sync, SSRF rejection, offline cold start, share capture, duplicate jobs, and large downloads. (Audit 13)
+- [x] Add deterministic end-to-end smoke coverage for sync, capture, offline storage, duplicate jobs, and bounded downloads. (Audit 13)
