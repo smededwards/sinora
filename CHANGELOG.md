@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Refresh the reader visual system with Tailwind colour tokens, a warm yellow highlight, clearer active navigation, and stronger keyboard focus states.
+- Refresh the reader visual system with Tailwind colour tokens, a consistent light reading canvas, warm yellow highlights, clearer active navigation, and stronger keyboard focus states.
 - Add user-selected automatic offline downloads for feeds and tags.
 - Resolve offline article state mutations with client-timestamp last-write-wins handling.
 - Synchronise queued article state and pulled server state after reconnecting.
