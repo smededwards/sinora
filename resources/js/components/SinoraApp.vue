@@ -38,6 +38,7 @@ const selectedArticle = ref(null);
 const searchQuery = ref('');
 const feedUrl = ref('');
 const feedTagId = ref('');
+const feedTagName = ref('');
 const addingFeed = ref(false);
 const automaticOffline = ref(readAutomaticOfflinePreferences());
 const pendingSyncCount = ref(readSyncMutationQueue().length);
@@ -607,9 +608,12 @@ async function addFeed() {
             body: JSON.stringify({
                 xml_url: feedUrl.value.trim(),
                 ...(feedTagId.value ? { tag_id: Number(feedTagId.value) } : {}),
+                ...(feedTagName.value.trim() ? { tag_name: feedTagName.value.trim() } : {}),
             }),
         });
         feedUrl.value = '';
+        feedTagName.value = '';
+        feedTagId.value = '';
         actionMessage.value = data.queued
             ? 'Feed added and refresh queued.'
             : 'Feed is already in Sinora.';
@@ -1108,10 +1112,12 @@ onUnmounted(() => {
             <form class="feed-form" @submit.prevent="addFeed">
                 <label class="sr-only" for="feed-url">Add an RSS or Atom feed</label>
                 <input id="feed-url" v-model="feedUrl" type="url" placeholder="Add feed URL…" required>
-                <select id="feed-tag" v-model="feedTagId" aria-label="Optional feed tag">
+                <select id="feed-tag" v-model="feedTagId" aria-label="Existing feed tag" @change="feedTagName = ''">
                     <option value="">No tag</option>
                     <option v-for="tag in tags" :key="tag.id" :value="String(tag.id)">{{ tag.name }}</option>
                 </select>
+                <label class="sr-only" for="new-feed-tag">Create a new tag</label>
+                <input id="new-feed-tag" v-model="feedTagName" type="text" maxlength="100" placeholder="Or create a new tag…" @input="feedTagId = ''">
                 <button class="primary-button" type="submit" :disabled="addingFeed">
                     {{ addingFeed ? 'Adding…' : 'Add feed' }}
                 </button>

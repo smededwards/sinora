@@ -195,6 +195,27 @@ class SinoraApiTest extends TestCase
     }
 
     /**
+     * Verify that adding a feed can create and attach a new tag.
+     */
+    public function test_feed_can_create_a_new_tag(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/feeds', [
+                'xml_url' => 'https://example.test/design.xml',
+                'tag_name' => 'Design',
+            ])
+            ->assertAccepted()
+            ->assertJsonPath('feed.tags.0.name', 'Design');
+
+        $feed = Feed::query()->where('xml_url', 'https://example.test/design.xml')->firstOrFail();
+        $tag = Tag::query()->where('name', 'Design')->firstOrFail();
+        $this->assertDatabaseHas('feed_tag', ['feed_id' => $feed->id, 'tag_id' => $tag->id]);
+    }
+
+    /**
      * Verify that adding an existing feed is idempotent and does not queue duplicate work.
      */
     public function test_adding_an_existing_feed_does_not_queue_a_duplicate(): void
