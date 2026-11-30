@@ -68,6 +68,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 ## v0.8.0 Reader workflow
 
 - [x] Mark all articles from active feeds as read in one action.
+- [x] Add a repeatable backfill command for pending article extraction.
 
 ## Post-audit quality sequence
 

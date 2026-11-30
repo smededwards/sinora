@@ -67,3 +67,10 @@ php artisan test
 npm run test:js
 npm run build
 ```
+
+If articles are still showing feed excerpts after an import, queue extraction
+for the existing backlog while the queue worker is running:
+
+```sh
+docker compose exec laravel.test php artisan sinora:queue-article-extraction
+```
