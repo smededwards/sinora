@@ -68,4 +68,31 @@ class ArticleContentExtractorTest extends TestCase
         $this->assertSame('feed', $article->content_source);
         $this->assertSame('failed', $article->extraction_status);
     }
+
+    /**
+     * Verify that article extraction rejects private network destinations.
+     */
+    public function test_private_article_urls_are_not_requested(): void
+    {
+        Http::fake();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        $article = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'private-one',
+            'title' => 'Private article',
+            'url' => 'http://127.0.0.1/admin',
+            'content' => '<p>Feed excerpt</p>',
+            'content_source' => 'feed',
+            'extraction_status' => 'pending',
+        ]);
+
+        (new ExtractArticleContent($article))->handle(app(ArticleContentExtractor::class));
+
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('articles', [
+            'id' => $article->id,
+            'extraction_status' => 'failed',
+            'content_source' => 'feed',
+        ]);
+    }
 }

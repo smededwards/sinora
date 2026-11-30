@@ -33,6 +33,22 @@ class SinoraApiTest extends TestCase
         $this->assertDatabaseHas('personal_access_tokens', ['tokenable_id' => $user->id, 'name' => 'sinora-client']);
     }
 
+    /**
+     * Verify that repeated login attempts are rate limited per email and address.
+     */
+    public function test_login_is_rate_limited(): void
+    {
+        $user = User::factory()->create(['email' => 'owner@example.test', 'password' => 'secret']);
+
+        foreach (range(1, 5) as $attempt) {
+            $this->postJson('/api/login', ['email' => $user->email, 'password' => 'wrong-password'])
+                ->assertStatus(422);
+        }
+
+        $this->postJson('/api/login', ['email' => $user->email, 'password' => 'secret'])
+            ->assertTooManyRequests();
+    }
+
     public function test_authenticated_state_updates_are_persisted(): void
     {
         $user = User::factory()->create();
