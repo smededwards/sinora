@@ -23,6 +23,21 @@ The server remains the source of truth for extracted article content; the
 feed-provided excerpt remains available when extraction fails. The device is
 the source of truth for pending offline mutations until they are acknowledged.
 
+Collection downloads are returned in pages of up to 100 articles. The client
+stores each response before requesting its `next_cursor`, so a large feed does
+not require one unbounded response or transaction.
+
+## Cold-start airplane-mode check
+
+1. Open Sinora online and download a small feed or tag.
+2. Confirm the Downloads view contains the selected articles.
+3. Force-stop the Android app.
+4. Enable airplane mode.
+5. Reopen Sinora and confirm the app shell starts and opens the local Downloads
+   view without an API response.
+6. Open an article, return to the list, and confirm the stored content remains
+   available.
+
 For the current JavaScript/PWA client, the local store is implemented with
 IndexedDB and uses a feed-scoped GUID key. A future native Android shell can
 replace this adapter with SQLite/Room while keeping the same article payload

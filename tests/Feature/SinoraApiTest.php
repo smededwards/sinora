@@ -293,6 +293,33 @@ class SinoraApiTest extends TestCase
     }
 
     /**
+     * Verify that collection downloads return bounded cursor pages.
+     */
+    public function test_feed_download_returns_bounded_cursor_pages(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        Article::create(['feed_id' => $feed->id, 'guid' => 'one', 'title' => 'One', 'url' => 'https://example.test/one']);
+        Article::create(['feed_id' => $feed->id, 'guid' => 'two', 'title' => 'Two', 'url' => 'https://example.test/two']);
+
+        $firstPage = $this->actingAs($user, 'sanctum')
+            ->postJson("/api/feeds/{$feed->id}/download?limit=1")
+            ->assertOk()
+            ->assertJsonCount(1, 'articles')
+            ->assertJsonPath('downloaded', 1);
+
+        $this->assertNotNull($firstPage->json('next_cursor'));
+        $this->actingAs($user, 'sanctum')
+            ->postJson("/api/feeds/{$feed->id}/download?limit=1&cursor=".urlencode($firstPage->json('next_cursor')))
+            ->assertOk()
+            ->assertJsonCount(1, 'articles')
+            ->assertJsonPath('downloaded', 1)
+            ->assertJsonPath('next_cursor', null);
+
+        $this->assertDatabaseCount('article_states', 2);
+    }
+
+    /**
      * Verify that a tag download spans all feeds attached to that tag.
      */
     public function test_tag_download_returns_articles_from_tagged_feeds(): void
