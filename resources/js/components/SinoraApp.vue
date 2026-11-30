@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { listOfflineArticles, removeOfflineArticle, saveOfflineArticle } from '../offlineStore';
 
 const tokenKey = 'sinora_token';
@@ -9,7 +9,10 @@ const automaticOfflineKey = 'sinora_automatic_offline_downloads';
 const syncMutationQueueKey = 'sinora_sync_mutations';
 const syncCursorKey = 'sinora_sync_cursor';
 const token = ref(localStorage.getItem(tokenKey));
-const theme = ref(readTheme());
+const themePreference = ref(readThemePreference());
+const systemThemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+const systemTheme = ref(systemThemeQuery.matches ? 'dark' : 'light');
+const theme = computed(() => themePreference.value === 'system' ? systemTheme.value : themePreference.value);
 const email = ref('sinora@example.test');
 const password = ref('password');
 const captureUrl = ref('');
@@ -36,7 +39,7 @@ const searchQuery = ref('');
 const automaticOffline = ref(readAutomaticOfflinePreferences());
 const pendingSyncCount = ref(readSyncMutationQueue().length);
 
-applyTheme(theme.value);
+applyTheme(themePreference.value);
 
 const sharedParameters = new URLSearchParams(window.location.search);
 const sharedValue = sharedParameters.get('url') || sharedParameters.get('text') || '';
@@ -148,22 +151,26 @@ function signOut() {
 }
 
 /**
- * Read the user's saved colour theme, defaulting to the light reader surface.
+ * Read the user's saved colour theme, defaulting to the device preference.
  *
- * @returns {'light'|'dark'} The saved or default theme.
+ * @returns {'system'|'light'|'dark'} The saved or default theme preference.
  */
-function readTheme() {
-    return localStorage.getItem(themeKey) === 'dark' ? 'dark' : 'light';
+function readThemePreference() {
+    const savedTheme = localStorage.getItem(themeKey);
+
+    return ['system', 'light', 'dark'].includes(savedTheme) ? savedTheme : 'system';
 }
 
 /**
- * Apply the selected colour theme to the document root.
+ * Apply a colour theme preference to the document root.
  *
- * @param {'light'|'dark'} selectedTheme The theme to apply.
+ * @param {'system'|'light'|'dark'} selectedPreference The theme preference to apply.
  * @returns {void}
  */
-function applyTheme(selectedTheme) {
-    document.documentElement.dataset.theme = selectedTheme;
+function applyTheme(selectedPreference) {
+    document.documentElement.dataset.theme = selectedPreference === 'system'
+        ? theme.value
+        : selectedPreference;
 }
 
 /**
@@ -172,9 +179,22 @@ function applyTheme(selectedTheme) {
  * @returns {void}
  */
 function toggleTheme() {
-    theme.value = theme.value === 'dark' ? 'light' : 'dark';
-    localStorage.setItem(themeKey, theme.value);
-    applyTheme(theme.value);
+    themePreference.value = theme.value === 'dark' ? 'light' : 'dark';
+    localStorage.setItem(themeKey, themePreference.value);
+    applyTheme(themePreference.value);
+}
+
+/**
+ * Keep the reader aligned with the device when no manual theme override exists.
+ *
+ * @param {MediaQueryListEvent} event The updated device colour preference.
+ * @returns {void}
+ */
+function handleSystemThemeChange(event) {
+    systemTheme.value = event.matches ? 'dark' : 'light';
+    if (themePreference.value === 'system') {
+        applyTheme('system');
+    }
 }
 
 /**
@@ -1008,12 +1028,18 @@ async function handleOnline() {
 
 onMounted(async () => {
     window.addEventListener('online', handleOnline);
+    systemThemeQuery.addEventListener('change', handleSystemThemeChange);
     if (navigator.onLine === false && token.value) {
         activeFilter.value = 'downloads';
     }
     await loadReader(activeFilter.value);
     await syncStateAfterReconnect();
     await syncAutomaticOfflineDownloads();
+});
+
+onUnmounted(() => {
+    window.removeEventListener('online', handleOnline);
+    systemThemeQuery.removeEventListener('change', handleSystemThemeChange);
 });
 </script>
 
