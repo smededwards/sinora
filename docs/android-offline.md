@@ -43,6 +43,12 @@ native Android shell exposes the same adapter through a small JavaScript bridge
 backed by platform SQLite, so the article payload and API contract stay the
 same across both clients.
 
+The Android Room store is independent of the network route. It continues to
+serve downloaded articles when Sinora is reached through USB, ngrok, or no
+network at all. The server remains the source of truth for feeds and account
+state; only articles explicitly downloaded for offline reading are guaranteed
+to be available locally in the MVP.
+
 ## Later sync slice
 
 The first sync contract exposes `POST /api/sync/push` and

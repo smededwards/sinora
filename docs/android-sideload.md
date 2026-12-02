@@ -36,15 +36,46 @@ browsers continue to use IndexedDB.
 
 ## USB local development
 
-The normal build is HTTPS-only. For a local `php artisan serve` instance, the
-debug manifest allows cleartext traffic only in the debug APK. Reverse the
-development port over USB and build against the phone-visible loopback address:
+The normal build is HTTPS-only. The Docker stack exposes Sinora through the
+shared Traefik proxy on port 80, with a `localhost` host route for USB testing.
+Start the stack, reverse the proxy port over USB, and build against the
+phone-visible loopback hostname:
 
 ```sh
-adb reverse tcp:8000 tcp:8000
+docker compose up -d
+adb reverse tcp:80 tcp:80
 cd android
-ANDROID_HOME=/usr/local/share/android-commandlinetools \
-ANDROID_SDK_ROOT=/usr/local/share/android-commandlinetools \
-./gradlew assembleDebug -PsinoraUrl=http://127.0.0.1:8000
+./gradlew assembleDebug -PsinoraUrl=http://localhost
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+## Temporary public testing with ngrok
+
+Use ngrok when the phone needs to reach Sinora away from the laptop's USB
+connection. Keep MySQL, Redis, and all other Docker services private; expose
+only the HTTP application route.
+
+From the repository root, start Docker and create an HTTPS endpoint that
+rewrites the incoming host to Sinora's local Traefik route:
+
+```sh
+docker compose up -d
+ngrok http localhost:80 --host-header=rewrite
+```
+
+Copy the HTTPS URL printed by ngrok and build the Android shell with that URL:
+
+```sh
+cd android
+./gradlew assembleDebug -PsinoraUrl=https://your-endpoint.ngrok.app
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+The tunnel is available only while the ngrok agent is running. The app still
+uses its normal Sinora login, and downloaded articles continue to use the
+native Room-backed offline store. After signing in, download a feed or tag,
+enable airplane mode, and open Downloads to verify that the phone no longer
+depends on the tunnel for stored articles.
+
+Do not expose port 3306, Redis, phpMyAdmin, or Docker socket endpoints through
+ngrok. Treat the tunnel URL as public and stop it when testing is complete.
