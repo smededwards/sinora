@@ -30,9 +30,9 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The shell forwards Android share-sheet URLs to Sinora and keeps normal WebView
-navigation inside the app. The native shell does not replace the PWA's
-IndexedDB/offline implementation yet; the native SQLite/Room store remains a
-separate follow-up.
+navigation inside the app. When the shell is running, the shared offline store
+adapter uses the native SQLite/Room database for downloaded articles; regular
+browsers continue to use IndexedDB.
 
 ## USB local development
 

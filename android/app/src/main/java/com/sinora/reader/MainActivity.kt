@@ -138,9 +138,9 @@ class MainActivity : Activity() {
         val url = StringBuilder(BuildConfig.SINORA_URL)
             .append(separator)
             .append("url=")
-            .append(URLEncoder.encode(sharedText, StandardCharsets.UTF_8))
+            .append(URLEncoder.encode(sharedText, StandardCharsets.UTF_8.name()))
         if (!title.isNullOrBlank()) {
-            url.append("&title=").append(URLEncoder.encode(title, StandardCharsets.UTF_8))
+            url.append("&title=").append(URLEncoder.encode(title, StandardCharsets.UTF_8.name()))
         }
 
         return url.toString()
