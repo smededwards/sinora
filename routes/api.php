@@ -22,6 +22,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::patch('/tags/{tag}', [SinoraApiController::class, 'renameTag']);
     Route::delete('/tags/{tag}', [SinoraApiController::class, 'deleteTag']);
     Route::get('/articles', [SinoraApiController::class, 'articles']);
+    Route::get('/article-counts', [SinoraApiController::class, 'articleCounts']);
     Route::post('/articles/mark-all-read', [SinoraApiController::class, 'markAllRead']);
     Route::get('/articles/{article}', [SinoraApiController::class, 'article']);
     Route::post('/articles/{article}/extract', [SinoraApiController::class, 'extract']);

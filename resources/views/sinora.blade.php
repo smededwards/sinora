@@ -3,7 +3,7 @@
 
     <head>
         <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
         <meta name="description"
             content="Sinora is a calm personal RSS and Atom reader for keeping your reading queue private and in sync.">
         <meta name="theme-color" content="#f4f3ef" media="(prefers-color-scheme: light)">

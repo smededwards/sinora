@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { enqueueCapture, flushCaptureQueue as flushQueuedCaptures, readCaptureQueue as readStoredCaptureQueue } from '../captureQueue';
 import { listOfflineArticles, removeOfflineArticle, saveOfflineArticle } from '../offlineStore';
+import UiBadge from './ui/UiBadge.vue';
+import UiButton from './ui/UiButton.vue';
 
 const tokenKey = 'sinora_token';
 const themeKey = 'sinora_theme';
@@ -41,14 +43,19 @@ const removingDownloadId = ref(null);
 const exportingOpml = ref(false);
 const pendingCaptureCount = ref(readCaptureQueue().length);
 const activeFilter = ref('latest');
+const articleCounts = ref({ latest: 0, saved: 0, downloads: 0, unread: 0 });
 const selectedArticle = ref(null);
 const searchQuery = ref('');
+const readingScale = ref(readReadingScale());
+const isOnline = ref(navigator.onLine);
+const offlineArticleCount = ref(0);
 const feedUrl = ref('');
 const feedTagId = ref('');
 const feedTagName = ref('');
 const addingFeed = ref(false);
 const automaticOffline = ref(readAutomaticOfflinePreferences());
 const pendingSyncCount = ref(readSyncMutationQueue().length);
+const navigationOpen = ref(false);
 
 applyTheme(themePreference.value);
 
@@ -67,6 +74,28 @@ const filters = [
     { key: 'unread', label: 'Unread' },
 ];
 
+/**
+ * Read the user's preferred article text scale.
+ *
+ * @returns {number} The validated text scale.
+ */
+function readReadingScale() {
+    const savedScale = Number(localStorage.getItem('sinora_reading_scale'));
+
+    return [1, 1.15, 1.3].includes(savedScale) ? savedScale : 1;
+}
+
+/**
+ * Change and persist the article text scale.
+ *
+ * @param {number} scale The requested text scale.
+ * @returns {void}
+ */
+function setReadingScale(scale) {
+    readingScale.value = scale;
+    localStorage.setItem('sinora_reading_scale', String(scale));
+}
+
 const tags = computed(() => feeds.value
     .flatMap((feed) => feed.tags || [])
     .reduce((uniqueTags, tag) => uniqueTags.some((item) => item.id === tag.id) ? uniqueTags : [...uniqueTags, tag], []));
@@ -77,13 +106,46 @@ const selectedContent = computed(() => {
     }
 
     const document = new DOMParser().parseFromString(selectedArticle.value.content, 'text/html');
-    document.querySelectorAll('script, style, iframe, object, embed, form').forEach((element) => element.remove());
-    document.querySelectorAll('*').forEach((element) => {
+    const allowedElements = new Set([
+        'a', 'article', 'b', 'blockquote', 'br', 'code', 'dd', 'div', 'dl', 'dt',
+        'em', 'figcaption', 'figure', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr',
+        'i', 'img', 'li', 'ol', 'p', 'pre', 'span', 'strong', 'table', 'tbody',
+        'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul',
+    ]);
+    const dangerousElements = new Set([
+        'base', 'embed', 'form', 'iframe', 'link', 'meta', 'object', 'script', 'style', 'svg',
+    ]);
+    const allowedAttributes = new Set(['alt', 'height', 'href', 'src', 'title', 'width']);
+    document.body.querySelectorAll('*').forEach((element) => {
+        if (!allowedElements.has(element.tagName.toLowerCase())) {
+            if (dangerousElements.has(element.tagName.toLowerCase())) {
+                element.remove();
+            } else {
+                element.replaceWith(...element.childNodes);
+            }
+            return;
+        }
+
         [...element.attributes].forEach((attribute) => {
-            if (attribute.name.toLowerCase().startsWith('on')) {
+            if (!allowedAttributes.has(attribute.name.toLowerCase())) {
                 element.removeAttribute(attribute.name);
             }
         });
+
+        if (['a', 'img'].includes(element.tagName.toLowerCase())) {
+            const attribute = element.tagName.toLowerCase() === 'a' ? 'href' : 'src';
+            const value = element.getAttribute(attribute) || '';
+            let url;
+            try {
+                url = new URL(value, window.location.origin);
+            } catch {
+                url = null;
+            }
+
+            if (!url || !['http:', 'https:'].includes(url.protocol)) {
+                element.removeAttribute(attribute);
+            }
+        }
     });
     document.querySelectorAll('a').forEach((link) => {
         const href = link.getAttribute('href') || '';
@@ -91,7 +153,7 @@ const selectedContent = computed(() => {
             link.removeAttribute('href');
         }
         link.setAttribute('target', '_blank');
-        link.setAttribute('rel', 'noreferrer');
+        link.setAttribute('rel', 'noreferrer noopener');
     });
 
     return document.body.innerHTML;
@@ -154,7 +216,18 @@ async function signIn() {
 /**
  * Clear the local session and reset the visible reader state.
  */
-function signOut() {
+async function signOut() {
+    const currentToken = token.value;
+    if (currentToken) {
+        await fetch('/api/logout', {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                Authorization: `Bearer ${currentToken}`,
+            },
+        }).catch(() => undefined);
+    }
+
     token.value = null;
     localStorage.removeItem(tokenKey);
     feeds.value = [];
@@ -167,9 +240,37 @@ function signOut() {
  * @returns {'system'|'light'|'dark'} The saved or default theme preference.
  */
 function readThemePreference() {
-    const savedTheme = localStorage.getItem(themeKey);
+    let savedTheme = null;
+    try {
+        savedTheme = localStorage.getItem(themeKey);
+    } catch {
+        savedTheme = null;
+    }
+
+    if (!savedTheme) {
+        const savedCookie = document.cookie
+            .split('; ')
+            .find((cookie) => cookie.startsWith(`${themeKey}=`));
+        savedTheme = savedCookie?.split('=')[1] || null;
+    }
 
     return ['system', 'light', 'dark'].includes(savedTheme) ? savedTheme : 'system';
+}
+
+/**
+ * Persist the selected colour theme across WebView reloads.
+ *
+ * @param {'system'|'light'|'dark'} selectedPreference The selected theme preference.
+ * @returns {void}
+ */
+function persistThemePreference(selectedPreference) {
+    try {
+        localStorage.setItem(themeKey, selectedPreference);
+    } catch {
+        // The cookie fallback below keeps the preference available when storage is restricted.
+    }
+
+    document.cookie = `${themeKey}=${selectedPreference}; Max-Age=31536000; Path=/; SameSite=Lax`;
 }
 
 /**
@@ -179,9 +280,9 @@ function readThemePreference() {
  * @returns {void}
  */
 function applyTheme(selectedPreference) {
-    document.documentElement.dataset.theme = selectedPreference === 'system'
-        ? theme.value
-        : selectedPreference;
+    const selectedTheme = selectedPreference === 'system' ? theme.value : selectedPreference;
+    document.documentElement.dataset.theme = selectedTheme;
+    document.documentElement.style.colorScheme = selectedTheme;
 }
 
 /**
@@ -191,7 +292,7 @@ function applyTheme(selectedPreference) {
  */
 function toggleTheme() {
     themePreference.value = theme.value === 'dark' ? 'light' : 'dark';
-    localStorage.setItem(themeKey, themePreference.value);
+    persistThemePreference(themePreference.value);
     applyTheme(themePreference.value);
 }
 
@@ -435,21 +536,54 @@ async function loadReader(filter = activeFilter.value) {
             params.set('q', searchQuery.value.trim());
         }
         const articlePath = params.toString() ? `/articles?${params.toString()}` : '/articles';
-        const [feedData, articleData] = await Promise.all([
+        const [feedData, articleData, countData] = await Promise.all([
             navigator.onLine ? request('/feeds') : Promise.resolve(feeds.value),
             filter === 'downloads' && navigator.onLine === false
                 ? listOfflineArticles()
                 : request(articlePath),
+            navigator.onLine ? request('/article-counts') : Promise.resolve(articleCounts.value),
         ]);
         feeds.value = feedData;
         articles.value = articleData;
+        articleCounts.value = countData;
+        await updateOfflineArticleCount();
         await captureSharedPage();
         await flushCaptureQueue();
     } catch (error) {
+        if (isNetworkFailure(error)) {
+            const localArticles = await listOfflineArticles();
+            activeFilter.value = 'downloads';
+            articles.value = localArticles;
+            selectedArticle.value = null;
+            actionMessage.value = localArticles.length > 0
+                ? 'Sinora is offline. Showing downloaded articles.'
+                : 'Sinora is offline. Download articles while connected to read them here.';
+            return;
+        }
+
         actionMessage.value = error.message;
     } finally {
         loading.value = false;
     }
+}
+
+/**
+ * Refresh the number of articles stored in the local offline store.
+ *
+ * @returns {Promise<void>} Resolves after the local count is updated.
+ */
+async function updateOfflineArticleCount() {
+    offlineArticleCount.value = (await listOfflineArticles()).length;
+}
+
+/**
+ * Update the visible connectivity state when the browser changes network.
+ *
+ * @param {boolean} connected Whether the device is currently online.
+ * @returns {void}
+ */
+function updateConnectivity(connected) {
+    isOnline.value = connected;
 }
 
 /**
@@ -656,6 +790,7 @@ async function captureSharedPage() {
  */
 async function selectFilter(filter) {
     activeFilter.value = filter;
+    navigationOpen.value = false;
     searchQuery.value = '';
     selectedArticle.value = null;
     await loadReader(filter);
@@ -1187,14 +1322,24 @@ async function exportOpml() {
  * Flush pending captures when the browser regains connectivity.
  */
 async function handleOnline() {
+    updateConnectivity(true);
     await flushCaptureQueue();
     await syncStateAfterReconnect();
     await syncAutomaticOfflineDownloads();
 }
 
+/**
+ * Mark the reader offline without clearing locally stored content.
+ */
+function handleOffline() {
+    updateConnectivity(false);
+}
+
 onMounted(async () => {
     window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
     systemThemeQuery.addEventListener('change', handleSystemThemeChange);
+    await updateOfflineArticleCount();
     if (navigator.onLine === false && token.value) {
         activeFilter.value = 'downloads';
     }
@@ -1205,6 +1350,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
     window.removeEventListener('online', handleOnline);
+    window.removeEventListener('offline', handleOffline);
     systemThemeQuery.removeEventListener('change', handleSystemThemeChange);
 });
 </script>
@@ -1221,7 +1367,7 @@ onUnmounted(() => {
                 <label for="password">Password</label>
                 <input id="password" v-model="password" type="password" autocomplete="current-password" required>
                 <p v-if="loginError" class="error" role="alert">{{ loginError }}</p>
-                <button class="primary-button" type="submit">Sign in</button>
+                <UiButton type="submit">Sign in</UiButton>
             </form>
             <button class="quiet-button theme-toggle" type="button" :aria-label="theme === 'dark' ? 'Use light mode' : 'Use dark mode'" @click="toggleTheme">
                 {{ theme === 'dark' ? 'Light mode' : 'Dark mode' }}
@@ -1229,12 +1375,34 @@ onUnmounted(() => {
         </section>
     </main>
     <main v-else class="sinora-shell">
-        <aside class="sidebar">
-            <p class="eyebrow">Personal reader</p>
-            <h1>Sinora</h1>
+        <header class="app-header">
+            <div class="brand-mark" aria-label="Sinora">S</div>
+            <button
+                class="navigation-toggle"
+                type="button"
+                aria-controls="reader-navigation"
+                :aria-expanded="navigationOpen"
+                :aria-label="navigationOpen ? 'Close navigation' : 'Open navigation'"
+                title="Navigation"
+                @click="navigationOpen = !navigationOpen"
+            >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+            </button>
+        </header>
+        <aside v-show="navigationOpen" id="reader-navigation" class="sidebar" role="dialog" aria-modal="true" aria-label="Navigation" @keydown.esc="navigationOpen = false">
+            <div class="navigation-panel-header">
+                <p class="eyebrow">Navigation</p>
+                <button class="navigation-close" type="button" aria-label="Close navigation" title="Close navigation" @click="navigationOpen = false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m6 6 12 12M18 6 6 18" />
+                    </svg>
+                </button>
+            </div>
             <nav aria-label="Sinora sections">
                 <a v-for="filter in filters" :key="filter.key" class="nav-link" :class="{ active: activeFilter === filter.key }" href="#latest" @click.prevent="selectFilter(filter.key)">
-                    {{ filter.label }} <span v-if="filter.key === 'latest'">{{ articles.length }}</span>
+                    {{ filter.label }} <span>{{ articleCounts[filter.key] || 0 }}</span>
                 </a>
             </nav>
             <form class="feed-form" @submit.prevent="addFeed">
@@ -1246,9 +1414,9 @@ onUnmounted(() => {
                 </select>
                 <label class="sr-only" for="new-feed-tag">Create a new tag</label>
                 <input id="new-feed-tag" v-model="feedTagName" type="text" maxlength="100" placeholder="Or create a new tag…" @input="feedTagId = ''">
-                <button class="primary-button" type="submit" :disabled="addingFeed">
+            <UiButton type="submit" :disabled="addingFeed">
                     {{ addingFeed ? 'Adding…' : 'Add feed' }}
-                </button>
+            </UiButton>
             </form>
             <section class="feed-list" aria-labelledby="feeds-heading">
                 <h2 id="feeds-heading">Feeds</h2>
@@ -1256,11 +1424,11 @@ onUnmounted(() => {
                     <div v-for="feed in feeds" :key="feed.id" class="feed-entry">
                         <div class="feed-link">
                             <span>{{ feed.title }}</span>
-                            <small :class="`feed-status feed-status-${feed.health_status}`">{{ feed.health_status }}</small>
+                            <UiBadge :variant="feed.health_status === 'error' ? 'destructive' : 'secondary'">{{ feed.health_status }}</UiBadge>
                         </div>
                         <p v-if="feed.last_error" class="feed-error">{{ feed.last_error }}</p>
-                        <button v-if="feed.health_status === 'error'" class="feed-retry" type="button" :disabled="retryingFeedId === feed.id" @click="retryFeed(feed)">
-                            {{ retryingFeedId === feed.id ? 'Queueing…' : 'Retry feed' }}
+                        <button class="feed-retry" type="button" :disabled="retryingFeedId === feed.id" @click="retryFeed(feed)">
+                            {{ retryingFeedId === feed.id ? 'Queueing…' : (feed.health_status === 'error' ? 'Retry feed' : 'Refresh feed') }}
                         </button>
                         <button class="feed-history-toggle" type="button" :disabled="loadingFeedHistoryId === feed.id" @click="toggleFeedHistory(feed)">
                             {{ loadingFeedHistoryId === feed.id ? 'Loading history…' : (feedHistory[feed.id] ? 'Hide refresh history' : 'View refresh history') }}
@@ -1330,6 +1498,9 @@ onUnmounted(() => {
                     <h2 id="latest-heading">Reading article</h2>
                 </div>
                 <div class="content-header-actions">
+                    <span class="connectivity-status" :class="{ 'is-offline': !isOnline }" role="status">
+                        {{ isOnline ? 'Online' : `Offline · ${offlineArticleCount} downloaded` }}
+                    </span>
                     <button class="quiet-button" type="button" :disabled="refreshing" @click="refresh">
                         {{ refreshing ? 'Refreshing…' : 'Refresh' }}
                     </button>
@@ -1341,12 +1512,12 @@ onUnmounted(() => {
             <form v-if="!selectedArticle" class="capture-form" @submit.prevent="capture">
                 <label class="sr-only" for="capture-url">Save a URL to Sinora</label>
                 <input id="capture-url" v-model="captureUrl" type="url" placeholder="Save a page URL…">
-                <button class="primary-button" type="submit">Save URL</button>
+                <UiButton type="submit">Save URL</UiButton>
             </form>
             <form v-if="!selectedArticle" class="capture-form" @submit.prevent="searchArticles">
                 <label class="sr-only" for="article-search">Search articles</label>
                 <input id="article-search" v-model="searchQuery" type="search" placeholder="Search articles…">
-                <button class="primary-button" type="submit">Search</button>
+                <UiButton type="submit">Search</UiButton>
                 <button v-if="searchQuery" class="quiet-button" type="button" @click="clearSearch">Clear</button>
             </form>
             <button class="quiet-button" type="button" :disabled="exportingOpml" @click="exportOpml">
@@ -1359,8 +1530,14 @@ onUnmounted(() => {
                 <p class="article-source">{{ selectedArticle.feed?.title }}</p>
                 <h3>{{ selectedArticle.title }}</h3>
                 <p class="article-meta">{{ selectedArticle.author || 'Unknown author' }} · {{ extractionLabel(selectedArticle) }}</p>
+                <div class="reading-controls" aria-label="Reading controls">
+                    <span>Text size</span>
+                    <button class="quiet-button" type="button" :aria-pressed="readingScale === 1" @click="setReadingScale(1)">Standard</button>
+                    <button class="quiet-button" type="button" :aria-pressed="readingScale === 1.15" @click="setReadingScale(1.15)">Large</button>
+                    <button class="quiet-button" type="button" :aria-pressed="readingScale === 1.3" @click="setReadingScale(1.3)">Larger</button>
+                </div>
                 <img v-if="selectedArticle.image_url" class="reader-image" :src="selectedArticle.image_url" alt="">
-                <div class="article-content" v-html="selectedContent"></div>
+                <div class="article-content" :style="{ '--reading-scale': readingScale }" v-html="selectedContent"></div>
                 <button v-if="selectedArticle.extraction_status === 'failed'" class="quiet-button" type="button" :disabled="retryingArticleId === selectedArticle.id" @click="retryArticleExtraction(selectedArticle)">
                     {{ retryingArticleId === selectedArticle.id ? 'Retrying…' : 'Retry full article' }}
                 </button>
@@ -1373,7 +1550,7 @@ onUnmounted(() => {
                     <div>
                         <p class="article-source">{{ article.feed?.title }}</p>
                         <h3><button class="article-title" type="button" @click="openArticle(article)">{{ article.title }}</button></h3>
-                        <p class="article-meta">{{ article.author || 'Unknown author' }}</p>
+                        <p class="article-meta">{{ article.author || 'Unknown author' }} · {{ extractionLabel(article) }}</p>
                         <div class="article-actions">
                             <button class="quiet-button" type="button" @click="updateState(article, { is_read: !article.is_read })">
                                 {{ article.is_read ? 'Mark unread' : 'Mark read' }}
