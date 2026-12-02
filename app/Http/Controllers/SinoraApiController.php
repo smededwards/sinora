@@ -272,6 +272,34 @@ class SinoraApiController extends Controller
     }
 
     /**
+     * Return queue counts for the authenticated reader navigation.
+     *
+     * @param  Request  $request  The authenticated count request.
+     */
+    public function articleCounts(Request $request): JsonResponse
+    {
+        $userId = $request->user()->id;
+        $articles = Article::query();
+
+        return response()->json([
+            'latest' => (clone $articles)->count(),
+            'unread' => (clone $articles)->where(function ($query) use ($userId): void {
+                $query
+                    ->whereDoesntHave('states', fn ($stateQuery) => $stateQuery->where('user_id', $userId))
+                    ->orWhereHas('states', fn ($stateQuery) => $stateQuery
+                        ->where('user_id', $userId)
+                        ->where('is_read', false));
+            })->count(),
+            'saved' => (clone $articles)->whereHas('states', fn ($query) => $query
+                ->where('user_id', $userId)
+                ->where('is_saved', true))->count(),
+            'downloads' => (clone $articles)->whereHas('states', fn ($query) => $query
+                ->where('user_id', $userId)
+                ->whereNotNull('downloaded_at'))->count(),
+        ]);
+    }
+
+    /**
      * Mark every article from an active feed as read for the authenticated user.
      *
      * @param  Request  $request  The authenticated reader request.
