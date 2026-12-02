@@ -1329,12 +1329,14 @@ onUnmounted(() => {
                     <p class="eyebrow">{{ selectedArticle.feed?.title }}</p>
                     <h2 id="latest-heading">Reading article</h2>
                 </div>
-                <button class="quiet-button" type="button" :disabled="refreshing" @click="refresh">
-                    {{ refreshing ? 'Refreshing…' : 'Refresh' }}
-                </button>
-                <button class="quiet-button" type="button" :disabled="markingAllRead" @click="markAllRead">
-                    {{ markingAllRead ? 'Marking…' : 'Mark all as read' }}
-                </button>
+                <div class="content-header-actions">
+                    <button class="quiet-button" type="button" :disabled="refreshing" @click="refresh">
+                        {{ refreshing ? 'Refreshing…' : 'Refresh' }}
+                    </button>
+                    <button class="quiet-button" type="button" :disabled="markingAllRead" @click="markAllRead">
+                        {{ markingAllRead ? 'Marking…' : 'Mark all as read' }}
+                    </button>
+                </div>
             </header>
             <form v-if="!selectedArticle" class="capture-form" @submit.prevent="capture">
                 <label class="sr-only" for="capture-url">Save a URL to Sinora</label>
