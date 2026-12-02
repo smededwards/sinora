@@ -61,7 +61,12 @@ class ArticleContentExtractorTest extends TestCase
             'extraction_status' => 'pending',
         ]);
 
-        (new ExtractArticleContent($article))->handle(app(ArticleContentExtractor::class));
+        try {
+            (new ExtractArticleContent($article))->handle(app(ArticleContentExtractor::class));
+            $this->fail('Extraction should rethrow a failed fetch so the queue can retry it.');
+        } catch (\RuntimeException) {
+            // The queue must receive the exception after failure state is persisted.
+        }
 
         $article->refresh();
         $this->assertSame('<p>Feed excerpt</p>', $article->content);
@@ -86,7 +91,12 @@ class ArticleContentExtractorTest extends TestCase
             'extraction_status' => 'pending',
         ]);
 
-        (new ExtractArticleContent($article))->handle(app(ArticleContentExtractor::class));
+        try {
+            (new ExtractArticleContent($article))->handle(app(ArticleContentExtractor::class));
+            $this->fail('Private article URLs must be rejected.');
+        } catch (\InvalidArgumentException) {
+            // The extractor must not request private network destinations.
+        }
 
         Http::assertNothingSent();
         $this->assertDatabaseHas('articles', [

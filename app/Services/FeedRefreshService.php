@@ -33,8 +33,7 @@ class FeedRefreshService
             ]);
 
             try {
-                $this->urlPolicy->assertAllowed($feed->xml_url);
-                $response = Http::withOptions($this->urlPolicy->requestOptions())
+                $response = Http::withOptions($this->urlPolicy->requestOptions($feed->xml_url))
                     ->connectTimeout(10)
                     ->timeout(15)
                     ->get($feed->xml_url);
@@ -47,7 +46,7 @@ class FeedRefreshService
                     );
                 }
 
-                $parsed = app(FeedParser::class)->parse($response->body());
+                $parsed = app(FeedParser::class)->parse($this->urlPolicy->readBody($response));
 
                 foreach ($parsed['items'] as $item) {
                     $article = Article::query()->firstOrNew([

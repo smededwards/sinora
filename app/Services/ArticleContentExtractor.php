@@ -34,7 +34,7 @@ class ArticleContentExtractor
             $this->urlPolicy->assertAllowed($article->url);
             $response = Http::withHeaders(['Accept' => 'text/html'])
                 ->withUserAgent('Sinora/0.1 (+https://app.sinora.local)')
-                ->withOptions($this->urlPolicy->requestOptions())
+                ->withOptions($this->urlPolicy->requestOptions($article->url))
                 ->connectTimeout(10)
                 ->timeout(25)
                 ->get($article->url);
@@ -48,7 +48,7 @@ class ArticleContentExtractor
                 throw new RuntimeException('The article URL did not return HTML.');
             }
 
-            $content = $this->extractHtml($response->body(), $article->url);
+            $content = $this->extractHtml($this->urlPolicy->readBody($response), $article->url);
             if ($content === null) {
                 throw new RuntimeException('No readable article body was found.');
             }
@@ -65,6 +65,8 @@ class ArticleContentExtractor
                 'extraction_status' => 'failed',
                 'extraction_error' => Str::limit($exception->getMessage(), 1000, ''),
             ]);
+
+            throw $exception;
         }
     }
 
