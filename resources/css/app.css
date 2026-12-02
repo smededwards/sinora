@@ -73,9 +73,9 @@ h2 { margin: 8px 0 26px; font: 600 2.2rem/1.15 var(--font-sans); letter-spacing:
 .feed-status-reachable { color: var(--color-sinora-yellow-soft); }
 .feed-status-pending { color: var(--color-sinora-warning); }
 .feed-error { margin: 5px 0; color: var(--color-sinora-danger); font-size: .75rem; line-height: 1.35; }
-.feed-retry { border: 0; padding: 0; background: transparent; color: var(--color-sinora-yellow-soft); cursor: pointer; font-size: .75rem; text-decoration: underline; }
+.feed-retry { display: inline-flex; align-items: center; min-height: 44px; border: 0; padding: 8px 0; background: transparent; color: var(--color-sinora-yellow-soft); cursor: pointer; font-size: .75rem; text-decoration: underline; }
 .feed-retry:disabled { cursor: wait; opacity: .5; }
-.feed-history-toggle { border: 0; padding: 0; background: transparent; color: var(--color-sinora-muted); cursor: pointer; font-size: .7rem; text-decoration: underline; }
+.feed-history-toggle { display: inline-flex; align-items: center; min-height: 44px; border: 0; padding: 8px 0; background: transparent; color: var(--color-sinora-muted); cursor: pointer; font-size: .7rem; text-decoration: underline; }
 .feed-history-toggle:disabled { cursor: wait; opacity: .5; }
 .feed-history { margin: 7px 0 8px; padding-left: 16px; color: var(--color-sinora-muted); font-size: .68rem; line-height: 1.45; }
 .feed-history li { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -84,10 +84,11 @@ h2 { margin: 8px 0 26px; font: 600 2.2rem/1.15 var(--font-sans); letter-spacing:
 .feed-history-status-failed { color: var(--color-sinora-danger); }
 .feed-history-status-running { color: var(--color-sinora-warning); }
 .feed-history-error { flex-basis: 100%; color: var(--color-sinora-danger); }
-.feed-download { border: 0; padding: 0; background: transparent; color: var(--color-sinora-muted); cursor: pointer; font-size: .75rem; text-decoration: underline; }
+.feed-download { display: inline-flex; align-items: center; min-height: 44px; border: 0; padding: 8px 0; background: transparent; color: var(--color-sinora-muted); cursor: pointer; font-size: .75rem; text-decoration: underline; }
 .feed-download:disabled { cursor: wait; opacity: .5; }
 .feed-fetched { display: block; margin-top: 5px; color: var(--color-sinora-subtle); font-size: .68rem; }
-.content-header { display: flex; justify-content: space-between; align-items: end; border-bottom: 1px solid var(--color-sinora-line); margin-bottom: 24px; }
+.content-header { display: flex; justify-content: space-between; align-items: end; gap: 16px; border-bottom: 1px solid var(--color-sinora-line); margin-bottom: 24px; }
+.content-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .quiet-button { min-height: 40px; border: 1px solid var(--color-sinora-line-strong); background: transparent; color: inherit; border-radius: 999px; padding: 9px 16px; cursor: pointer; transition: border-color .18s ease, background-color .18s ease, color .18s ease; }
 .quiet-button:hover:not(:disabled) { border-color: var(--color-sinora-yellow-soft); background: rgba(229, 185, 54, .12); color: var(--color-sinora-ink); }
 .article-list { list-style: none; padding: 0; margin: 0; }
@@ -130,10 +131,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--color-sinora-ye
 @media (max-width: 720px) {
     .sinora-shell { display: block; }
     .sidebar { position: static; height: auto; overflow: visible; padding: 28px 24px; }
-    .feed-list { display: none; }
+    .feed-list { max-height: 360px; overflow-y: auto; margin-top: 40px; padding-right: 4px; }
     .content { min-height: auto; padding: 32px 24px; }
-    .content-header { align-items: flex-start; gap: 16px; }
-    .content-header .quiet-button { flex-shrink: 0; }
+    .content-header { align-items: flex-start; flex-wrap: wrap; }
+    .content-header-actions { width: 100%; justify-content: flex-start; }
+    .content-header-actions .quiet-button { flex: 1 1 140px; }
     .article-card { gap: 16px; }
     .article-card img { width: 88px; height: 68px; }
     .capture-form { display: grid; }
