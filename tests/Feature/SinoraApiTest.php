@@ -361,6 +361,7 @@ class SinoraApiTest extends TestCase
      */
     public function test_refresh_job_stores_articles_from_a_feed(): void
     {
+        Queue::fake();
         Http::preventStrayRequests();
         Http::fake(['https://example.test/feed.xml' => Http::response(<<<'XML'
             <rss version="2.0"><channel><title>Example</title><item>

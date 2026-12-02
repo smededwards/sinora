@@ -39,6 +39,22 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(nativeArticleStore, "SinoraNativeStore")
         webView.webViewClient = object : WebViewClient() {
             /**
+             * Keep the native bridge limited to the trusted Sinora document.
+             *
+             * @param view The WebView beginning navigation.
+             * @param url The URL beginning navigation.
+             * @param favicon The page favicon, when available.
+             */
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                if (isTrustedUrl(Uri.parse(url))) {
+                    view.addJavascriptInterface(nativeArticleStore, "SinoraNativeStore")
+                } else {
+                    view.removeJavascriptInterface("SinoraNativeStore")
+                }
+                super.onPageStarted(view, url, favicon)
+            }
+
+            /**
              * Keep external article pages outside the trusted Sinora WebView.
              *
              * @param view The WebView requesting navigation.
