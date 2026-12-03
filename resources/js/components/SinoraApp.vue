@@ -56,6 +56,8 @@ const addingFeed = ref(false);
 const automaticOffline = ref(readAutomaticOfflinePreferences());
 const pendingSyncCount = ref(readSyncMutationQueue().length);
 const navigationOpen = ref(false);
+const navigationToggle = ref(null);
+const navigationPanel = ref(null);
 
 applyTheme(themePreference.value);
 
@@ -94,6 +96,63 @@ function readReadingScale() {
 function setReadingScale(scale) {
     readingScale.value = scale;
     localStorage.setItem('sinora_reading_scale', String(scale));
+}
+
+/**
+ * Open or close the navigation overlay and place focus in the active surface.
+ *
+ * @returns {Promise<void>} Resolves after focus has moved.
+ */
+async function toggleNavigation() {
+    navigationOpen.value = !navigationOpen.value;
+    await nextTick();
+    if (navigationOpen.value) {
+        navigationPanel.value?.querySelector('button, a[href], input, select')?.focus();
+    } else {
+        navigationToggle.value?.focus();
+    }
+}
+
+/**
+ * Close navigation and return focus to its opening control.
+ *
+ * @returns {Promise<void>} Resolves after focus has moved.
+ */
+async function closeNavigation() {
+    navigationOpen.value = false;
+    await nextTick();
+    navigationToggle.value?.focus();
+}
+
+/**
+ * Keep keyboard focus inside the full-screen navigation overlay.
+ *
+ * @param {KeyboardEvent} event The keyboard interaction.
+ * @returns {void}
+ */
+function handleNavigationKeydown(event) {
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        closeNavigation();
+        return;
+    }
+    if (event.key !== 'Tab' || !navigationPanel.value) {
+        return;
+    }
+
+    const focusable = [...navigationPanel.value.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled])')];
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!first || !last) {
+        return;
+    }
+    if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+    }
 }
 
 const tags = computed(() => feeds.value
@@ -790,7 +849,7 @@ async function captureSharedPage() {
  */
 async function selectFilter(filter) {
     activeFilter.value = filter;
-    navigationOpen.value = false;
+    closeNavigation();
     searchQuery.value = '';
     selectedArticle.value = null;
     await loadReader(filter);
@@ -1378,23 +1437,24 @@ onUnmounted(() => {
         <header class="app-header">
             <div class="brand-mark" aria-label="Sinora">S</div>
             <button
+                ref="navigationToggle"
                 class="navigation-toggle"
                 type="button"
                 aria-controls="reader-navigation"
                 :aria-expanded="navigationOpen"
                 :aria-label="navigationOpen ? 'Close navigation' : 'Open navigation'"
                 title="Navigation"
-                @click="navigationOpen = !navigationOpen"
+                @click="toggleNavigation"
             >
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path d="M4 6h16M4 12h16M4 18h16" />
                 </svg>
             </button>
         </header>
-        <aside v-show="navigationOpen" id="reader-navigation" class="sidebar" role="dialog" aria-modal="true" aria-label="Navigation" @keydown.esc="navigationOpen = false">
+        <aside v-show="navigationOpen" ref="navigationPanel" id="reader-navigation" class="sidebar" role="dialog" aria-modal="true" aria-label="Navigation" @keydown="handleNavigationKeydown">
             <div class="navigation-panel-header">
                 <p class="eyebrow">Navigation</p>
-                <button class="navigation-close" type="button" aria-label="Close navigation" title="Close navigation" @click="navigationOpen = false">
+                <button class="navigation-close" type="button" aria-label="Close navigation" title="Close navigation" @click="closeNavigation">
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path d="m6 6 12 12M18 6 6 18" />
                     </svg>
