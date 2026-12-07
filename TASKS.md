@@ -70,6 +70,17 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [x] Mark all articles from active feeds as read in one action.
 - [x] Add a repeatable backfill command for pending article extraction.
 
+## v0.9.0 Reader refinement
+
+- [ ] Add feed and tag navigation with unread counts.
+- [ ] Add compact article cards with featured images and clearer metadata.
+- [ ] Add a dedicated full-article reading surface with previous/next navigation.
+- [ ] Add bulk article actions for read, save, download, and remove download.
+- [ ] Improve offline controls with scope counts, sync time, storage details, and clearing controls.
+- [ ] Add desktop keyboard shortcuts for article triage.
+- [ ] Add optional comfortable and compact queue layouts.
+- [ ] Keep discovery, rules, and automation out of the MVP until the core reading workflow is proven.
+
 ## Post-audit quality sequence
 
 The repository audit identified 13 findings. Work stays grouped by related

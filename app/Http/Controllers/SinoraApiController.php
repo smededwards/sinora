@@ -36,6 +36,50 @@ class SinoraApiController extends Controller
     }
 
     /**
+     * Return feed and tag navigation data with the user's unread counts.
+     *
+     * @param  Request  $request  The authenticated navigation request.
+     */
+    public function navigation(Request $request): JsonResponse
+    {
+        $userId = $request->user()->id;
+        $feeds = Feed::query()
+            ->where('subscribed', true)
+            ->with('tags')
+            ->withCount(['articles as unread_count' => function (Builder $query) use ($userId): void {
+                $this->applyUnreadArticleScope($query, $userId);
+            }])
+            ->orderBy('title')
+            ->get();
+        $tagUnreadCounts = DB::table('feed_tag')
+            ->join('feeds', 'feeds.id', '=', 'feed_tag.feed_id')
+            ->join('articles', 'articles.feed_id', '=', 'feeds.id')
+            ->leftJoin('article_states', function ($join) use ($userId): void {
+                $join->on('article_states.article_id', '=', 'articles.id')
+                    ->where('article_states.user_id', $userId);
+            })
+            ->where('feeds.subscribed', true)
+            ->where(function ($query): void {
+                $query->whereNull('article_states.id')->orWhere('article_states.is_read', false);
+            })
+            ->select('feed_tag.tag_id')
+            ->selectRaw('count(distinct articles.id) as unread_count')
+            ->groupBy('feed_tag.tag_id')
+            ->pluck('unread_count', 'tag_id');
+        $tags = Tag::query()
+            ->whereHas('feeds', fn ($query) => $query->where('subscribed', true))
+            ->orderBy('name')
+            ->get()
+            ->map(function (Tag $tag) use ($tagUnreadCounts): Tag {
+                $tag->setAttribute('unread_count', (int) ($tagUnreadCounts[$tag->id] ?? 0));
+
+                return $tag;
+            });
+
+        return response()->json(['feeds' => $feeds, 'tags' => $tags->values()]);
+    }
+
+    /**
      * Add a feed, attach an optional existing tag, and queue its first refresh.
      *
      * @param  Request  $request  The authenticated feed creation request.
@@ -216,9 +260,15 @@ class SinoraApiController extends Controller
     public function articles(Request $request): JsonResponse
     {
         $search = trim($request->string('q')->value());
+        $feedId = $request->integer('feed_id');
+        $tagId = $request->integer('tag_id');
 
         $articles = Article::query()
             ->with(['feed:id,title', 'states' => fn ($query) => $query->where('user_id', $request->user()->id)])
+            ->when($feedId > 0, fn ($query) => $query->where('feed_id', $feedId))
+            ->when($tagId > 0, fn ($query) => $query->whereHas('feed', fn ($feedQuery) => $feedQuery
+                ->where('subscribed', true)
+                ->whereHas('tags', fn ($tagQuery) => $tagQuery->whereKey($tagId))))
             ->when($search !== '', function ($query) use ($search): void {
                 $like = "%{$search}%";
                 $query->where(function ($articleQuery) use ($like): void {
@@ -297,6 +347,23 @@ class SinoraApiController extends Controller
                 ->where('user_id', $userId)
                 ->whereNotNull('downloaded_at'))->count(),
         ]);
+    }
+
+    /**
+     * Apply the user's unread definition to an article query.
+     *
+     * @param  Builder  $query  The article query to constrain.
+     * @param  int  $userId  The authenticated user identifier.
+     */
+    private function applyUnreadArticleScope(Builder $query, int $userId): void
+    {
+        $query->where(function (Builder $articleQuery) use ($userId): void {
+            $articleQuery
+                ->whereDoesntHave('states', fn ($stateQuery) => $stateQuery->where('user_id', $userId))
+                ->orWhereHas('states', fn ($stateQuery) => $stateQuery
+                    ->where('user_id', $userId)
+                    ->where('is_read', false));
+        });
     }
 
     /**
