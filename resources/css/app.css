@@ -296,6 +296,33 @@ select:focus-visible {
     margin-top: 8px;
 }
 
+.keyboard-shortcuts {
+    margin-top: 18px;
+    color: var(--muted-foreground);
+    font-size: .76rem;
+}
+
+.keyboard-shortcuts .navigation-section-label {
+    margin-bottom: 8px;
+}
+
+.keyboard-shortcuts p {
+    margin: 6px 8px;
+}
+
+kbd {
+    display: inline-block;
+    min-width: 1.5em;
+    margin-right: 3px;
+    padding: 2px 5px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--card);
+    color: var(--foreground);
+    font: 600 .72rem/1 var(--font-sans);
+    text-align: center;
+}
+
 .navigation-close {
     display: grid;
     width: 44px;
