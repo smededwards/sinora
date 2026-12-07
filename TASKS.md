@@ -78,7 +78,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [x] Add bulk article actions for read, save, download, and remove download.
 - [x] Improve offline controls with scope counts, sync time, storage details, and clearing controls.
 - [x] Add desktop keyboard shortcuts for article triage.
-- [ ] Add optional comfortable and compact queue layouts.
+- [x] Add optional comfortable and compact queue layouts.
 - [ ] Keep discovery, rules, and automation out of the MVP until the core reading workflow is proven.
 
 ## Post-audit quality sequence

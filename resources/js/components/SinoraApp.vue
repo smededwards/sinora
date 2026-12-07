@@ -7,6 +7,7 @@ import UiButton from './ui/UiButton.vue';
 
 const tokenKey = 'sinora_token';
 const themeKey = 'sinora_theme';
+const queueLayoutKey = 'sinora_queue_layout';
 const captureQueueKey = 'sinora_capture_queue';
 const automaticOfflineKey = 'sinora_automatic_offline_downloads';
 const syncMutationQueueKey = 'sinora_sync_mutations';
@@ -58,6 +59,7 @@ const selectedArticleCount = computed(() => selectedArticleIds.value.length);
 const allArticlesSelected = computed(() => articles.value.length > 0 && selectedArticleCount.value === articles.value.length);
 const searchQuery = ref('');
 const readingScale = ref(readReadingScale());
+const queueLayout = ref(readQueueLayout());
 const isOnline = ref(navigator.onLine);
 const offlineArticleCount = ref(0);
 const offlineLastSyncedAt = ref(localStorage.getItem(offlineLastSyncedKey));
@@ -110,6 +112,28 @@ function readReadingScale() {
 function setReadingScale(scale) {
     readingScale.value = scale;
     localStorage.setItem('sinora_reading_scale', String(scale));
+}
+
+/**
+ * Read the user's preferred article queue layout.
+ *
+ * @returns {'comfortable'|'compact'} The validated queue layout.
+ */
+function readQueueLayout() {
+    const savedLayout = localStorage.getItem(queueLayoutKey);
+
+    return savedLayout === 'compact' ? 'compact' : 'comfortable';
+}
+
+/**
+ * Change and persist the article queue layout.
+ *
+ * @param {'comfortable'|'compact'} layout The requested layout.
+ * @returns {void}
+ */
+function setQueueLayout(layout) {
+    queueLayout.value = layout;
+    localStorage.setItem(queueLayoutKey, layout);
 }
 
 /**
@@ -1826,6 +1850,13 @@ watch(navigationOpen, (open) => {
                 <p><kbd>M</kbd> Read/unread · <kbd>S</kbd> Save</p>
                 <p><kbd>D</kbd> Download · <kbd>Esc</kbd> Close</p>
             </section>
+            <section class="queue-layout-settings" aria-labelledby="queue-layout-heading">
+                <p id="queue-layout-heading" class="navigation-section-label">Queue layout</p>
+                <div class="queue-layout-options" role="group" aria-label="Queue layout">
+                    <button class="quiet-button" type="button" :aria-pressed="queueLayout === 'comfortable'" @click="setQueueLayout('comfortable')">Comfortable</button>
+                    <button class="quiet-button" type="button" :aria-pressed="queueLayout === 'compact'" @click="setQueueLayout('compact')">Compact</button>
+                </div>
+            </section>
             <p class="navigation-section-label">Sources</p>
             <nav aria-label="Feed sources">
                 <a v-for="feed in feeds" :key="'source-feed-' + feed.id" class="nav-link nav-link-source" :class="{ active: activeFeedId === feed.id }" href="#latest" @click.prevent="selectFeed(feed)">
@@ -1993,7 +2024,7 @@ watch(navigationOpen, (open) => {
             </article>
             <p v-else-if="loading" class="empty-state">Loading your feeds…</p>
             <p v-else-if="articles.length === 0" class="empty-state">No articles in this view. Refresh your feeds or save a page to Sinora.</p>
-            <ul v-else class="article-list">
+            <ul v-else class="article-list" :class="`is-${queueLayout}`">
                 <li class="bulk-actions" aria-label="Bulk article actions">
                     <label class="bulk-select-all">
                         <input type="checkbox" :checked="allArticlesSelected" :disabled="bulkActionInProgress" @change="toggleAllArticleSelection">

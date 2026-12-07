@@ -310,6 +310,27 @@ select:focus-visible {
     margin: 6px 8px;
 }
 
+.queue-layout-settings {
+    margin-top: 18px;
+}
+
+.queue-layout-options {
+    display: flex;
+    gap: 6px;
+}
+
+.queue-layout-options .quiet-button {
+    flex: 1;
+    padding: 7px 8px;
+    font-size: .74rem;
+}
+
+.queue-layout-options .quiet-button[aria-pressed='true'] {
+    color: var(--accent-foreground);
+    background: var(--accent);
+    border-color: var(--ring);
+}
+
 kbd {
     display: inline-block;
     min-width: 1.5em;
@@ -724,6 +745,34 @@ h2 {
     border-radius: var(--radius-lg);
     box-shadow: 0 1px 2px rgb(0 0 0 / 3%);
     transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+.article-list.is-compact {
+    gap: 4px;
+}
+
+.article-list.is-compact .article-card {
+    grid-template-areas: 'body';
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 12px 14px;
+}
+
+.article-list.is-compact .article-card-image {
+    display: none;
+}
+
+.article-list.is-compact .article-card h3 {
+    margin: 3px 0;
+    font-size: 1rem;
+}
+
+.article-list.is-compact .article-meta {
+    margin: 4px 0;
+}
+
+.article-list.is-compact .article-actions {
+    margin-top: 8px;
 }
 
 .article-card:hover {
