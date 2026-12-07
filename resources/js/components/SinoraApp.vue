@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { enqueueCapture, flushCaptureQueue as flushQueuedCaptures, readCaptureQueue as readStoredCaptureQueue } from '../captureQueue';
 import { listOfflineArticles, removeOfflineArticle, saveOfflineArticle } from '../offlineStore';
 import UiBadge from './ui/UiBadge.vue';
@@ -24,6 +24,7 @@ const sharedCapturePending = ref(false);
 const loginError = ref('');
 const actionMessage = ref('');
 const feeds = ref([]);
+const navigationTags = ref([]);
 const articles = ref([]);
 const loading = ref(true);
 const refreshing = ref(false);
@@ -43,6 +44,8 @@ const removingDownloadId = ref(null);
 const exportingOpml = ref(false);
 const pendingCaptureCount = ref(readCaptureQueue().length);
 const activeFilter = ref('latest');
+const activeFeedId = ref(null);
+const activeTagId = ref(null);
 const articleCounts = ref({ latest: 0, saved: 0, downloads: 0, unread: 0 });
 const selectedArticle = ref(null);
 const searchQuery = ref('');
@@ -155,9 +158,31 @@ function handleNavigationKeydown(event) {
     }
 }
 
-const tags = computed(() => feeds.value
-    .flatMap((feed) => feed.tags || [])
-    .reduce((uniqueTags, tag) => uniqueTags.some((item) => item.id === tag.id) ? uniqueTags : [...uniqueTags, tag], []));
+/**
+ * Scroll the navigation overlay to the feed management controls.
+ *
+ * @returns {void}
+ */
+function openFeedManagement() {
+    document.getElementById('feed-management')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+const tags = computed(() => navigationTags.value.length > 0
+    ? navigationTags.value
+    : feeds.value
+        .flatMap((feed) => feed.tags || [])
+        .reduce((uniqueTags, tag) => uniqueTags.some((item) => item.id === tag.id) ? uniqueTags : [...uniqueTags, tag], []));
+
+const activeScopeLabel = computed(() => {
+    if (activeFeedId.value) {
+        return feeds.value.find((feed) => feed.id === activeFeedId.value)?.title || 'Feed';
+    }
+    if (activeTagId.value) {
+        return tags.value.find((tag) => tag.id === activeTagId.value)?.name || 'Tag';
+    }
+
+    return filters.find((filter) => filter.key === activeFilter.value)?.label || 'Latest';
+});
 
 const selectedContent = computed(() => {
     if (!selectedArticle.value?.content) {
@@ -594,15 +619,22 @@ async function loadReader(filter = activeFilter.value) {
         if (searchQuery.value.trim()) {
             params.set('q', searchQuery.value.trim());
         }
+        if (activeFeedId.value) {
+            params.set('feed_id', String(activeFeedId.value));
+        }
+        if (activeTagId.value) {
+            params.set('tag_id', String(activeTagId.value));
+        }
         const articlePath = params.toString() ? `/articles?${params.toString()}` : '/articles';
-        const [feedData, articleData, countData] = await Promise.all([
-            navigator.onLine ? request('/feeds') : Promise.resolve(feeds.value),
+        const [navigationData, articleData, countData] = await Promise.all([
+            navigator.onLine ? request('/navigation') : Promise.resolve({ feeds: feeds.value, tags: navigationTags.value }),
             filter === 'downloads' && navigator.onLine === false
                 ? listOfflineArticles()
                 : request(articlePath),
             navigator.onLine ? request('/article-counts') : Promise.resolve(articleCounts.value),
         ]);
-        feeds.value = feedData;
+        feeds.value = navigationData.feeds || [];
+        navigationTags.value = navigationData.tags || [];
         articles.value = articleData;
         articleCounts.value = countData;
         await updateOfflineArticleCount();
@@ -706,7 +738,9 @@ function queueCapture(url, title = null) {
  * @returns {boolean} Whether the failure represents unavailable connectivity.
  */
 function isNetworkFailure(error) {
-    return navigator.onLine === false || error instanceof TypeError;
+    return navigator.onLine === false
+        || error instanceof TypeError
+        || /failed to fetch|networkerror|network request failed/i.test(error?.message || '');
 }
 
 /**
@@ -849,10 +883,44 @@ async function captureSharedPage() {
  */
 async function selectFilter(filter) {
     activeFilter.value = filter;
+    activeFeedId.value = null;
+    activeTagId.value = null;
     closeNavigation();
     searchQuery.value = '';
     selectedArticle.value = null;
     await loadReader(filter);
+}
+
+/**
+ * Show articles from one subscribed feed.
+ *
+ * @param {Object} feed The selected feed.
+ * @returns {Promise<void>} Resolves when the feed queue has loaded.
+ */
+async function selectFeed(feed) {
+    activeFilter.value = 'latest';
+    activeFeedId.value = feed.id;
+    activeTagId.value = null;
+    closeNavigation();
+    searchQuery.value = '';
+    selectedArticle.value = null;
+    await loadReader('latest');
+}
+
+/**
+ * Show articles from all subscribed feeds in one tag.
+ *
+ * @param {Object} tag The selected tag.
+ * @returns {Promise<void>} Resolves when the tag queue has loaded.
+ */
+async function selectTag(tag) {
+    activeFilter.value = 'latest';
+    activeFeedId.value = null;
+    activeTagId.value = tag.id;
+    closeNavigation();
+    searchQuery.value = '';
+    selectedArticle.value = null;
+    await loadReader('latest');
 }
 
 /**
@@ -928,6 +996,53 @@ function extractionLabel(article) {
     }
 
     return 'Feed excerpt';
+}
+
+/**
+ * Return a compact relative publication age for an article.
+ *
+ * @param {Object} article The article whose publication time is displayed.
+ * @returns {string|null} A relative age and local timestamp, or null when unavailable.
+ */
+function publishedLabel(article) {
+    if (!article.published_at) {
+        return null;
+    }
+
+    const publishedAt = new Date(article.published_at);
+    const publishedTimestamp = publishedAt.getTime();
+
+    if (Number.isNaN(publishedTimestamp)) {
+        return null;
+    }
+
+    const differenceInSeconds = Math.round((Date.now() - publishedTimestamp) / 1000);
+    const absoluteDifference = Math.abs(differenceInSeconds);
+    const units = [
+        { limit: 60, divisor: 1, name: 'second' },
+        { limit: 3600, divisor: 60, name: 'minute' },
+        { limit: 86400, divisor: 3600, name: 'hour' },
+        { limit: 604800, divisor: 86400, name: 'day' },
+        { limit: 2629800, divisor: 604800, name: 'week' },
+        { limit: 31557600, divisor: 2629800, name: 'month' },
+        { limit: Number.POSITIVE_INFINITY, divisor: 31557600, name: 'year' },
+    ];
+    const unit = units.find(({ limit }) => absoluteDifference < limit) || units.at(-1);
+    const value = Math.max(1, Math.floor(absoluteDifference / unit.divisor));
+    const relativeTime = differenceInSeconds < 0
+        ? `in ${value} ${unit.name}${value === 1 ? '' : 's'}`
+        : `${value} ${unit.name}${value === 1 ? '' : 's'} ago`;
+
+    if (absoluteDifference < 604800) {
+        return relativeTime;
+    }
+
+    const exactTime = publishedAt.toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    });
+
+    return exactTime;
 }
 
 /**
@@ -1403,6 +1518,9 @@ onMounted(async () => {
         activeFilter.value = 'downloads';
     }
     await loadReader(activeFilter.value);
+    if (navigator.onLine) {
+        await refresh();
+    }
     await syncStateAfterReconnect();
     await syncAutomaticOfflineDownloads();
 });
@@ -1411,6 +1529,11 @@ onUnmounted(() => {
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('offline', handleOffline);
     systemThemeQuery.removeEventListener('change', handleSystemThemeChange);
+    document.body.style.overflow = '';
+});
+
+watch(navigationOpen, (open) => {
+    document.body.style.overflow = open ? 'hidden' : '';
 });
 </script>
 
@@ -1435,34 +1558,66 @@ onUnmounted(() => {
     </main>
     <main v-else class="sinora-shell">
         <header class="app-header">
-            <div class="brand-mark" aria-label="Sinora">S</div>
-            <button
-                ref="navigationToggle"
-                class="navigation-toggle"
-                type="button"
-                aria-controls="reader-navigation"
-                :aria-expanded="navigationOpen"
-                :aria-label="navigationOpen ? 'Close navigation' : 'Open navigation'"
-                title="Navigation"
-                @click="toggleNavigation"
-            >
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M4 6h16M4 12h16M4 18h16" />
+            <div class="brand-mark" aria-label="Sinora">
+                <svg viewBox="0 0 100 100" role="img" aria-label="Sinora" focusable="false">
+                    <rect width="100" height="100" fill="var(--primary)" />
+                    <text x="50" y="73" text-anchor="middle" fill="var(--primary-foreground)" font-family="Georgia, 'Times New Roman', serif" font-size="68" font-weight="600">S</text>
                 </svg>
-            </button>
+            </div>
+            <div class="app-header-actions">
+                <button class="refresh-toggle" type="button" :disabled="refreshing || !isOnline" aria-label="Refresh feeds" title="Refresh feeds" @click="refresh">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M20 11a8 8 0 0 0-14.9-4L4 9" />
+                        <path d="M4 4v5h5" />
+                        <path d="M4 13a8 8 0 0 0 14.9 4L20 15" />
+                        <path d="M20 20v-5h-5" />
+                    </svg>
+                </button>
+                <button
+                    ref="navigationToggle"
+                    class="navigation-toggle"
+                    type="button"
+                    aria-controls="reader-navigation"
+                    :aria-expanded="navigationOpen"
+                    :aria-label="navigationOpen ? 'Close navigation' : 'Open navigation'"
+                    title="Navigation"
+                    @click="toggleNavigation"
+                >
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M4 6h16M4 12h16M4 18h16" />
+                    </svg>
+                </button>
+            </div>
         </header>
+        <button v-show="navigationOpen" class="navigation-backdrop" type="button" aria-label="Close navigation" tabindex="-1" @click="closeNavigation"></button>
         <aside v-show="navigationOpen" ref="navigationPanel" id="reader-navigation" class="sidebar" role="dialog" aria-modal="true" aria-label="Navigation" @keydown="handleNavigationKeydown">
             <div class="navigation-panel-header">
-                <p class="eyebrow">Navigation</p>
+                <div>
+                    <p class="navigation-panel-title">Sinora</p>
+                    <p class="eyebrow">Navigation</p>
+                </div>
                 <button class="navigation-close" type="button" aria-label="Close navigation" title="Close navigation" @click="closeNavigation">
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path d="m6 6 12 12M18 6 6 18" />
                     </svg>
                 </button>
             </div>
+            <p class="navigation-section-label">Library</p>
             <nav aria-label="Sinora sections">
-                <a v-for="filter in filters" :key="filter.key" class="nav-link" :class="{ active: activeFilter === filter.key }" href="#latest" @click.prevent="selectFilter(filter.key)">
+                <a v-for="filter in filters" :key="filter.key" class="nav-link" :class="{ active: activeFilter === filter.key && !activeFeedId && !activeTagId }" href="#latest" @click.prevent="selectFilter(filter.key)">
                     {{ filter.label }} <span>{{ articleCounts[filter.key] || 0 }}</span>
+                </a>
+                <a class="nav-link" href="#feed-management" @click.prevent="openFeedManagement">
+                    Manage feeds
+                </a>
+            </nav>
+            <p class="navigation-section-label">Sources</p>
+            <nav aria-label="Feed sources">
+                <a v-for="feed in feeds" :key="'source-feed-' + feed.id" class="nav-link nav-link-source" :class="{ active: activeFeedId === feed.id }" href="#latest" @click.prevent="selectFeed(feed)">
+                    {{ feed.title }} <span>{{ feed.unread_count || 0 }}</span>
+                </a>
+                <a v-for="tag in tags" :key="'source-tag-' + tag.id" class="nav-link nav-link-source" :class="{ active: activeTagId === tag.id }" href="#latest" @click.prevent="selectTag(tag)">
+                    # {{ tag.name }} <span>{{ tag.unread_count || 0 }}</span>
                 </a>
             </nav>
             <form class="feed-form" @submit.prevent="addFeed">
@@ -1478,8 +1633,8 @@ onUnmounted(() => {
                     {{ addingFeed ? 'Adding…' : 'Add feed' }}
             </UiButton>
             </form>
-            <section class="feed-list" aria-labelledby="feeds-heading">
-                <h2 id="feeds-heading">Feeds</h2>
+            <section id="feed-management" class="feed-list feed-management" aria-labelledby="feeds-heading">
+                <h2 id="feeds-heading">Manage feeds</h2>
                 <p v-if="loading" class="muted">Loading feeds…</p>
                     <div v-for="feed in feeds" :key="feed.id" class="feed-entry">
                         <div class="feed-link">
@@ -1550,7 +1705,7 @@ onUnmounted(() => {
             <header class="content-header">
                 <div v-if="!selectedArticle">
                     <p class="eyebrow">Your reading queue</p>
-                    <h2 id="latest-heading">{{ searchQuery ? 'Search results' : `${filters.find((filter) => filter.key === activeFilter)?.label} articles` }}</h2>
+                    <h2 id="latest-heading">{{ searchQuery ? 'Search results' : `${activeScopeLabel} articles` }}</h2>
                 </div>
                 <div v-else>
                     <button class="back-button" type="button" @click="selectedArticle = null">← Back to queue</button>
@@ -1561,7 +1716,7 @@ onUnmounted(() => {
                     <span class="connectivity-status" :class="{ 'is-offline': !isOnline }" role="status">
                         {{ isOnline ? 'Online' : `Offline · ${offlineArticleCount} downloaded` }}
                     </span>
-                    <button class="quiet-button" type="button" :disabled="refreshing" @click="refresh">
+                    <button class="quiet-button" type="button" :disabled="refreshing || !isOnline" @click="refresh">
                         {{ refreshing ? 'Refreshing…' : 'Refresh' }}
                     </button>
                     <button class="quiet-button" type="button" :disabled="markingAllRead" @click="markAllRead">
@@ -1589,7 +1744,10 @@ onUnmounted(() => {
             <article v-if="selectedArticle" class="article-reader">
                 <p class="article-source">{{ selectedArticle.feed?.title }}</p>
                 <h3>{{ selectedArticle.title }}</h3>
-                <p class="article-meta">{{ selectedArticle.author || 'Unknown author' }} · {{ extractionLabel(selectedArticle) }}</p>
+                <p class="article-meta">
+                    {{ selectedArticle.author || 'Unknown author' }} · {{ extractionLabel(selectedArticle) }}
+                    <template v-if="publishedLabel(selectedArticle)"> · {{ publishedLabel(selectedArticle) }}</template>
+                </p>
                 <div class="reading-controls" aria-label="Reading controls">
                     <span>Text size</span>
                     <button class="quiet-button" type="button" :aria-pressed="readingScale === 1" @click="setReadingScale(1)">Standard</button>
@@ -1610,7 +1768,10 @@ onUnmounted(() => {
                     <div>
                         <p class="article-source">{{ article.feed?.title }}</p>
                         <h3><button class="article-title" type="button" @click="openArticle(article)">{{ article.title }}</button></h3>
-                        <p class="article-meta">{{ article.author || 'Unknown author' }} · {{ extractionLabel(article) }}</p>
+                        <p class="article-meta">
+                            {{ article.author || 'Unknown author' }} · {{ extractionLabel(article) }}
+                            <template v-if="publishedLabel(article)"> · {{ publishedLabel(article) }}</template>
+                        </p>
                         <div class="article-actions">
                             <button class="quiet-button" type="button" @click="updateState(article, { is_read: !article.is_read })">
                                 {{ article.is_read ? 'Mark unread' : 'Mark read' }}

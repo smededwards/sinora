@@ -111,6 +111,52 @@ class SinoraApiTest extends TestCase
     }
 
     /**
+     * Verify that reader navigation exposes unread counts and scopes article queues.
+     */
+    public function test_navigation_returns_unread_counts_for_feeds_and_tags(): void
+    {
+        $user = User::factory()->create();
+        $tag = Tag::create(['name' => 'Technology']);
+        $feed = Feed::create(['title' => 'Technology Weekly', 'xml_url' => 'https://example.test/technology.xml']);
+        $feed->tags()->attach($tag);
+        $unread = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'navigation-unread',
+            'title' => 'Unread article',
+            'url' => 'https://example.test/navigation-unread',
+        ]);
+        $read = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'navigation-read',
+            'title' => 'Read article',
+            'url' => 'https://example.test/navigation-read',
+        ]);
+        ArticleState::create([
+            'user_id' => $user->id,
+            'article_id' => $read->id,
+            'is_read' => true,
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/navigation')
+            ->assertOk()
+            ->assertJsonPath('feeds.0.unread_count', 1)
+            ->assertJsonPath('tags.0.unread_count', 1);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/articles?feed_id='.$feed->id)
+            ->assertOk()
+            ->assertJsonCount(2)
+            ->assertJsonFragment(['id' => $read->id])
+            ->assertJsonFragment(['id' => $unread->id]);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/articles?tag_id='.$tag->id)
+            ->assertOk()
+            ->assertJsonCount(2);
+    }
+
+    /**
      * Verify that a failed article extraction can be retried independently.
      */
     public function test_article_extraction_can_be_retried(): void

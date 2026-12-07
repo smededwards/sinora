@@ -138,6 +138,12 @@ select:focus-visible {
     padding: calc(24px + env(safe-area-inset-top, 0px)) clamp(20px, 5vw, 64px) 20px;
 }
 
+.app-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
 .brand-mark {
     display: grid;
     width: 48px;
@@ -148,6 +154,12 @@ select:focus-visible {
     border-radius: var(--radius-md);
     font: 600 2rem/1 var(--font-serif);
     letter-spacing: -.04em;
+}
+
+.brand-mark svg {
+    display: block;
+    width: 100%;
+    height: 100%;
 }
 
 .navigation-toggle {
@@ -162,12 +174,47 @@ select:focus-visible {
     cursor: pointer;
 }
 
+.refresh-toggle {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    color: var(--foreground);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.refresh-toggle:hover:not(:disabled) {
+    border-color: var(--ring);
+    background: var(--accent);
+}
+
+.refresh-toggle:disabled {
+    cursor: not-allowed;
+    opacity: .45;
+}
+
 .navigation-toggle:hover {
     border-color: var(--ring);
     background: var(--accent);
 }
 
+.navigation-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    background: rgb(24 24 27 / 40%);
+    border: 0;
+    cursor: pointer;
+}
+
 .navigation-toggle svg,
+.refresh-toggle svg,
 .navigation-close svg {
     width: 22px;
     height: 22px;
@@ -181,14 +228,15 @@ select:focus-visible {
     position: fixed;
     inset: 0;
     z-index: 20;
-    width: 100%;
-    max-width: none;
+    width: min(100%, 440px);
+    max-width: 440px;
     min-height: 100dvh;
     overflow-y: auto;
-    padding: calc(24px + env(safe-area-inset-top, 0px)) clamp(20px, 5vw, 64px) calc(28px + env(safe-area-inset-bottom, 0px));
+    padding: calc(20px + env(safe-area-inset-top, 0px)) clamp(20px, 5vw, 32px) calc(28px + env(safe-area-inset-bottom, 0px));
     color: var(--sidebar-foreground);
     background: var(--sidebar);
-    border: 0;
+    border-right: 1px solid var(--sidebar-border);
+    box-shadow: 16px 0 40px rgb(24 24 27 / 12%);
 }
 
 .navigation-panel-header {
@@ -196,11 +244,32 @@ select:focus-visible {
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    margin-bottom: 20px;
+    margin-bottom: 28px;
 }
 
-.navigation-panel-header .eyebrow {
+.navigation-panel-title {
+    margin: 0 0 2px;
+    color: var(--sidebar-foreground);
+    font: 600 1.5rem/1 var(--font-serif);
+    letter-spacing: -.04em;
+}
+
+.navigation-panel-header .eyebrow,
+.navigation-section-label {
     margin: 0;
+}
+
+.navigation-section-label {
+    padding: 0 8px 8px;
+    color: var(--muted-foreground);
+    font-size: .68rem;
+    font-weight: 650;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.navigation-section-label:not(:first-of-type) {
+    margin-top: 28px;
 }
 
 .navigation-close {
