@@ -48,6 +48,9 @@ const activeFeedId = ref(null);
 const activeTagId = ref(null);
 const articleCounts = ref({ latest: 0, saved: 0, downloads: 0, unread: 0 });
 const selectedArticle = ref(null);
+const selectedArticleIndex = computed(() => articles.value.findIndex((article) => article.id === selectedArticle.value?.id));
+const hasPreviousArticle = computed(() => selectedArticleIndex.value > 0);
+const hasNextArticle = computed(() => selectedArticleIndex.value >= 0 && selectedArticleIndex.value < articles.value.length - 1);
 const searchQuery = ref('');
 const readingScale = ref(readReadingScale());
 const isOnline = ref(navigator.onLine);
@@ -979,6 +982,23 @@ async function openArticle(article) {
 }
 
 /**
+ * Open the adjacent article in the current queue.
+ *
+ * @param {number} direction The queue direction, either -1 or 1.
+ * @returns {Promise<void>} Resolves after the adjacent article is loaded.
+ */
+async function openAdjacentArticle(direction) {
+    const nextIndex = selectedArticleIndex.value + direction;
+    const nextArticle = articles.value[nextIndex];
+
+    if (!nextArticle) {
+        return;
+    }
+
+    await openArticle(nextArticle);
+}
+
+/**
  * Return the reader-facing content state for an article.
  *
  * @param {Object} article The article whose extraction state is displayed.
@@ -1745,9 +1765,24 @@ watch(navigationOpen, (open) => {
                 <p class="article-source">{{ selectedArticle.feed?.title }}</p>
                 <h3>{{ selectedArticle.title }}</h3>
                 <p class="article-meta">
-                    {{ selectedArticle.author || 'Unknown author' }} · {{ extractionLabel(selectedArticle) }}
+                    <span v-if="selectedArticle.author">{{ selectedArticle.author }} · </span>{{ extractionLabel(selectedArticle) }}
                     <template v-if="publishedLabel(selectedArticle)"> · {{ publishedLabel(selectedArticle) }}</template>
                 </p>
+                <div class="article-reader-toolbar">
+                    <nav class="article-reader-navigation" aria-label="Article navigation">
+                        <button class="quiet-button" type="button" :disabled="!hasPreviousArticle" @click="openAdjacentArticle(-1)">← Previous</button>
+                        <span v-if="selectedArticleIndex >= 0" class="article-position">{{ selectedArticleIndex + 1 }} of {{ articles.length }}</span>
+                        <button class="quiet-button" type="button" :disabled="!hasNextArticle" @click="openAdjacentArticle(1)">Next →</button>
+                    </nav>
+                    <div class="article-reader-actions" aria-label="Article actions">
+                        <button class="quiet-button" type="button" @click="updateState(selectedArticle, { is_saved: !selectedArticle.is_saved })">
+                            {{ selectedArticle.is_saved ? 'Unsave' : 'Save' }}
+                        </button>
+                        <button class="quiet-button" type="button" :disabled="removingDownloadId === selectedArticle.id" @click="selectedArticle.downloaded_at ? removeDownload(selectedArticle) : download(selectedArticle)">
+                            {{ removingDownloadId === selectedArticle.id ? 'Removing…' : (selectedArticle.downloaded_at ? 'Remove download' : 'Download') }}
+                        </button>
+                    </div>
+                </div>
                 <div class="reading-controls" aria-label="Reading controls">
                     <span>Text size</span>
                     <button class="quiet-button" type="button" :aria-pressed="readingScale === 1" @click="setReadingScale(1)">Standard</button>
