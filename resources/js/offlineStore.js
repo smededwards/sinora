@@ -112,3 +112,26 @@ export async function removeOfflineArticle(article) {
     });
     database.close();
 }
+
+/**
+ * Remove every article from local offline storage.
+ *
+ * @returns {Promise<void>} Resolves after local offline storage is empty.
+ */
+export async function clearOfflineArticles() {
+    const native = nativeStore();
+    if (native) {
+        native.clearArticles();
+        return;
+    }
+
+    const database = await openDatabase();
+
+    await new Promise((resolve, reject) => {
+        const transaction = database.transaction(storeName, 'readwrite');
+        transaction.objectStore(storeName).clear();
+        transaction.onerror = () => reject(transaction.error);
+        transaction.oncomplete = () => resolve();
+    });
+    database.close();
+}

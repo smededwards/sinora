@@ -7,6 +7,7 @@ import test from 'node:test';
 test('offline store uses the native bridge for article persistence', async () => {
     const saved = [];
     const removed = [];
+    let cleared = false;
     const article = {
         feed_id: 7,
         guid: 'native-one',
@@ -25,10 +26,14 @@ test('offline store uses the native bridge for article persistence', async () =>
             removeArticle(offlineKey) {
                 removed.push(offlineKey);
             },
+            clearArticles() {
+                cleared = true;
+                saved.length = 0;
+            },
         },
     };
 
-    const { listOfflineArticles, removeOfflineArticle, saveOfflineArticle } = await import(
+    const { clearOfflineArticles, listOfflineArticles, removeOfflineArticle, saveOfflineArticle } = await import(
         `../../resources/js/offlineStore.js?native-test=${Date.now()}`
     );
 
@@ -41,5 +46,10 @@ test('offline store uses the native bridge for article persistence', async () =>
     await removeOfflineArticle(article);
 
     assert.deepEqual(removed, ['7:native-one']);
+    await saveOfflineArticle(article);
+    await clearOfflineArticles();
+
+    assert.equal(cleared, true);
+    assert.deepEqual(await listOfflineArticles(), []);
     delete globalThis.window;
 });

@@ -84,6 +84,16 @@ class NativeArticleStore(context: Context) : AutoCloseable {
     }
 
     /**
+     * Remove every article from the native offline store.
+     *
+     * @return The number of removed rows.
+     */
+    @JavascriptInterface
+    fun clearArticles(): Int = runBlocking {
+        articleDao.clear()
+    }
+
+    /**
      * Close the Room database when the shell activity is destroyed.
      */
     override fun close() {
