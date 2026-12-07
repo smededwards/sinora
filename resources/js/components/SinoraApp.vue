@@ -1765,11 +1765,18 @@ watch(navigationOpen, (open) => {
             <p v-else-if="articles.length === 0" class="empty-state">No articles in this view. Refresh your feeds or save a page to Sinora.</p>
             <ul v-else class="article-list">
                 <li v-for="article in articles" :key="article.id" class="article-card" :class="{ 'is-read': article.is_read }">
-                    <div>
-                        <p class="article-source">{{ article.feed?.title }}</p>
+                    <img v-if="article.image_url" class="article-card-image" :src="article.image_url" :alt="''" loading="lazy" decoding="async">
+                    <div class="article-card-body">
+                        <div class="article-card-context">
+                            <p class="article-source">{{ article.feed?.title }}</p>
+                            <div class="article-state-list" aria-label="Article state">
+                                <span v-if="article.is_saved" class="article-state">Saved</span>
+                                <span v-if="article.downloaded_at" class="article-state">Offline</span>
+                            </div>
+                        </div>
                         <h3><button class="article-title" type="button" @click="openArticle(article)">{{ article.title }}</button></h3>
                         <p class="article-meta">
-                            {{ article.author || 'Unknown author' }} · {{ extractionLabel(article) }}
+                            <span v-if="article.author">{{ article.author }} · </span>{{ extractionLabel(article) }}
                             <template v-if="publishedLabel(article)"> · {{ publishedLabel(article) }}</template>
                         </p>
                         <div class="article-actions">
@@ -1784,7 +1791,6 @@ watch(navigationOpen, (open) => {
                             </button>
                         </div>
                     </div>
-                    <img v-if="article.image_url" :src="article.image_url" alt="">
                 </li>
             </ul>
         </section>
