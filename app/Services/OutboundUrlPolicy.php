@@ -74,7 +74,6 @@ class OutboundUrlPolicy
         }
 
         return [
-            'stream' => true,
             'curl' => $curl,
             'on_headers' => function (ResponseInterface $response): void {
                 $contentLength = $response->getHeaderLine('Content-Length');

@@ -12,6 +12,7 @@ class FeedParser
     public function parse(string $xml): array
     {
         libxml_use_internal_errors(true);
+        $xml = ltrim($xml, "\xEF\xBB\xBF \t\r\n");
         $feed = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NOCDATA);
         if (! $feed) {
             $errors = libxml_get_errors();
@@ -29,7 +30,7 @@ class FeedParser
             $contentNamespace = $item->children('http://purl.org/rss/1.0/modules/content/');
             $content = (string) ($contentNamespace->encoded ?? $item->description ?? $item->summary ?? $item->content ?? '');
             $url = $isAtom ? $this->atomUrl($item) : (string) ($item->link ?? '');
-            $guid = (string) ($item->guid ?? $item->id ?? $url);
+            $guid = $this->normaliseGuid((string) ($item->guid ?? $item->id ?? $url));
             $image = $this->imageUrl($item);
 
             if ($guid === '' || $url === '') {
@@ -41,7 +42,7 @@ class FeedParser
                 'guid' => $guid,
                 'title' => trim((string) ($item->title ?? 'Untitled')),
                 'url' => $url,
-                'author' => trim((string) ($item->author->name ?? $item->author ?? $item->creator ?? '')) ?: null,
+                'author' => $this->authorName($item),
                 'content' => trim($content) ?: null,
                 'image_url' => $image,
                 'published_at' => $this->parseDate($date),
@@ -80,6 +81,36 @@ class FeedParser
         }
 
         return null;
+    }
+
+    /**
+     * Return the first usable author value from common RSS and Atom namespaces.
+     *
+     * @param  SimpleXMLElement  $item  The feed item being parsed.
+     * @return string|null The author name, or null when the feed omits it.
+     */
+    private function authorName(SimpleXMLElement $item): ?string
+    {
+        $author = (string) ($item->author->name ?? $item->author ?? '');
+        if ($author === '') {
+            $author = (string) ($item->children('http://purl.org/dc/elements/1.1/')->creator ?? '');
+        }
+        if ($author === '') {
+            $author = (string) ($item->children('http://www.itunes.com/dtds/podcast-1.0.dtd')->author ?? '');
+        }
+
+        return trim($author) ?: null;
+    }
+
+    /**
+     * Keep feed identifiers within the database limit without losing stability.
+     *
+     * @param  string  $guid  The publisher-provided identifier.
+     * @return string The original identifier or a stable digest for long values.
+     */
+    private function normaliseGuid(string $guid): string
+    {
+        return strlen($guid) > 255 ? 'sha256:'.hash('sha256', $guid) : $guid;
     }
 
     /**
