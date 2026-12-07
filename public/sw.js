@@ -1,12 +1,34 @@
-const cacheName = 'sinora-shell-v2';
+const cacheName = 'sinora-shell-v4';
+
+/**
+ * Cache the document and its built assets so the reader can start without a network connection.
+ *
+ * @returns {Promise<void>}
+ */
+const cacheApplicationShell = async () => {
+    const cache = await caches.open(cacheName);
+    const response = await fetch('/');
+    const document = await response.clone().text();
+    const assetPaths = [...document.matchAll(/(?:src|href)="([^"]+)"/g)]
+        .map((match) => match[1])
+        .filter((path) => path.startsWith('/') && !path.startsWith('/api/'));
+
+    await cache.put('/', response);
+    await Promise.all(assetPaths.map(async (path) => {
+        const asset = await fetch(path);
+
+        if (asset.ok) {
+            await cache.put(path, asset);
+        }
+    }));
+};
 
 /**
  * Cache the application shell so an installed reader can start offline.
  */
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(cacheName)
-            .then((cache) => cache.add('/'))
+        cacheApplicationShell()
             .then(() => self.skipWaiting()),
     );
 });
@@ -17,7 +39,25 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
     event.waitUntil(
         caches.keys()
-            .then((keys) => Promise.all(keys.filter((key) => key !== cacheName).map((key) => caches.delete(key))))
+            .then(async (keys) => {
+                const currentCache = await caches.open(cacheName);
+
+                await Promise.all(keys
+                    .filter((key) => key !== cacheName)
+                    .flatMap((key) => caches.open(key).then(async (legacyCache) => {
+                        const entries = await legacyCache.keys();
+
+                        return Promise.all(entries.map(async (request) => {
+                            if (!await currentCache.match(request)) {
+                                const response = await legacyCache.match(request);
+
+                                if (response) {
+                                    await currentCache.put(request, response);
+                                }
+                            }
+                        }));
+                    })));
+            })
             .then(() => self.clients.claim()),
     );
 });
@@ -45,12 +85,13 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    if (['script', 'style', 'font'].includes(request.destination)) {
-        event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-            const copy = response.clone();
-            caches.open(cacheName).then((cache) => cache.put(request, copy));
+    if (['script', 'style', 'font', 'image'].includes(request.destination)) {
+        event.respondWith(caches.match(request).then((cached) => cached || fetch(request)
+            .then((response) => {
+                const copy = response.clone();
+                caches.open(cacheName).then((cache) => cache.put(request, copy));
 
-            return response;
-        })));
+                return response;
+            })));
     }
 });
