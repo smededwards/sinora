@@ -1050,6 +1050,68 @@ async function openAdjacentArticle(direction) {
 }
 
 /**
+ * Handle desktop article-triage shortcuts without intercepting text entry.
+ *
+ * @param {KeyboardEvent} event The keyboard event to interpret.
+ * @returns {Promise<void>} Resolves after a shortcut action completes.
+ */
+async function handleKeyboardShortcut(event) {
+    const target = event.target;
+    const isTyping = target instanceof HTMLElement
+        && (['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable);
+
+    if (isTyping || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+    }
+
+    const key = event.key.toLowerCase();
+    if (key === 'escape') {
+        if (navigationOpen.value) {
+            closeNavigation();
+        } else if (selectedArticle.value) {
+            selectedArticle.value = null;
+        }
+
+        return;
+    }
+
+    if (key === 'j' || key === 'k') {
+        event.preventDefault();
+        if (!selectedArticle.value) {
+            const article = key === 'j' ? articles.value[0] : articles.value.at(-1);
+            if (article) {
+                await openArticle(article);
+            }
+
+            return;
+        }
+
+        await openAdjacentArticle(key === 'j' ? 1 : -1);
+
+        return;
+    }
+
+    if (!selectedArticle.value) {
+        return;
+    }
+
+    if (['m', 's', 'd'].includes(key)) {
+        event.preventDefault();
+    }
+    if (key === 'm') {
+        await updateState(selectedArticle.value, { is_read: !selectedArticle.value.is_read });
+    } else if (key === 's') {
+        await updateState(selectedArticle.value, { is_saved: !selectedArticle.value.is_saved });
+    } else if (key === 'd') {
+        if (selectedArticle.value.downloaded_at) {
+            await removeDownload(selectedArticle.value);
+        } else {
+            await download(selectedArticle.value);
+        }
+    }
+}
+
+/**
  * Return the reader-facing content state for an article.
  *
  * @param {Object} article The article whose extraction state is displayed.
@@ -1649,6 +1711,7 @@ function handleOffline() {
 onMounted(async () => {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('keydown', handleKeyboardShortcut);
     systemThemeQuery.addEventListener('change', handleSystemThemeChange);
     await updateOfflineArticleCount();
     if (navigator.onLine === false && token.value) {
@@ -1665,6 +1728,7 @@ onMounted(async () => {
 onUnmounted(() => {
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('offline', handleOffline);
+    window.removeEventListener('keydown', handleKeyboardShortcut);
     systemThemeQuery.removeEventListener('change', handleSystemThemeChange);
     document.body.style.overflow = '';
 });
@@ -1755,6 +1819,12 @@ watch(navigationOpen, (open) => {
                 <p class="offline-summary-line">Last sync: {{ offlineLastSyncedAt ? new Date(offlineLastSyncedAt).toLocaleString() : 'Not synced yet' }}</p>
                 <p class="offline-summary-line">Storage: {{ formatStorageSize(offlineStorageUsage) }}<span v-if="offlineStorageQuota"> of {{ formatStorageSize(offlineStorageQuota) }}</span></p>
                 <button class="quiet-button" type="button" :disabled="!offlineArticleCount" @click="clearOfflineStorage">Clear local downloads</button>
+            </section>
+            <section class="keyboard-shortcuts" aria-labelledby="keyboard-shortcuts-heading">
+                <p id="keyboard-shortcuts-heading" class="navigation-section-label">Keyboard shortcuts</p>
+                <p><kbd>J</kbd><kbd>K</kbd> Move between articles</p>
+                <p><kbd>M</kbd> Read/unread · <kbd>S</kbd> Save</p>
+                <p><kbd>D</kbd> Download · <kbd>Esc</kbd> Close</p>
             </section>
             <p class="navigation-section-label">Sources</p>
             <nav aria-label="Feed sources">
