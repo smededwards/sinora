@@ -73,7 +73,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 ## v0.9.0 Reader refinement
 
 - [ ] Add feed and tag navigation with unread counts.
-- [ ] Add compact article cards with featured images and clearer metadata.
+- [x] Add compact article cards with featured images and clearer metadata.
 - [ ] Add a dedicated full-article reading surface with previous/next navigation.
 - [ ] Add bulk article actions for read, save, download, and remove download.
 - [ ] Improve offline controls with scope counts, sync time, storage details, and clearing controls.

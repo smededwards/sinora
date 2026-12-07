@@ -663,9 +663,10 @@ h2 {
 }
 
 .article-card {
-    display: flex;
-    justify-content: space-between;
-    gap: 20px;
+    display: grid;
+    grid-template-areas: 'body image';
+    grid-template-columns: minmax(0, 1fr) 180px;
+    gap: 24px;
     padding: 18px;
     background: var(--card);
     border: 1px solid var(--border);
@@ -686,6 +687,18 @@ h2 {
     font: 500 1.18rem/1.3 var(--font-serif);
 }
 
+.article-card-body {
+    grid-area: body;
+    min-width: 0;
+}
+
+.article-card-context {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
 .article-title {
     padding: 0;
     color: var(--card-foreground);
@@ -700,12 +713,30 @@ h2 {
     color: var(--color-sinora-yellow-soft);
 }
 
-.article-card > img {
-    width: 116px;
-    height: 82px;
-    flex: 0 0 auto;
+.article-card-image {
+    grid-area: image;
+    width: 100%;
+    height: 116px;
     object-fit: cover;
     border-radius: var(--radius-md);
+}
+
+.article-state-list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.article-state {
+    padding: 4px 7px;
+    color: var(--muted-foreground);
+    background: var(--accent);
+    border-radius: 999px;
+    font-size: .65rem;
+    font-weight: 650;
+    letter-spacing: .03em;
+    text-transform: uppercase;
 }
 
 .article-meta,
@@ -906,13 +937,16 @@ h2 {
     }
 
     .article-card {
-        gap: 12px;
+        grid-template-areas:
+            'image'
+            'body';
+        grid-template-columns: 1fr;
+        gap: 14px;
         padding: 14px;
     }
 
-    .article-card > img {
-        width: 84px;
-        height: 64px;
+    .article-card-image {
+        height: 180px;
     }
 
     .article-card h3 {
