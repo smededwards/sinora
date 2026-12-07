@@ -25,6 +25,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/articles', [SinoraApiController::class, 'articles']);
     Route::get('/article-counts', [SinoraApiController::class, 'articleCounts']);
     Route::post('/articles/mark-all-read', [SinoraApiController::class, 'markAllRead']);
+    Route::post('/articles/bulk-action', [SinoraApiController::class, 'bulkAction']);
     Route::get('/articles/{article}', [SinoraApiController::class, 'article']);
     Route::post('/articles/{article}/extract', [SinoraApiController::class, 'extract']);
     Route::post('/refresh', [SinoraApiController::class, 'refresh']);

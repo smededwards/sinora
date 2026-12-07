@@ -75,7 +75,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [ ] Add feed and tag navigation with unread counts.
 - [x] Add compact article cards with featured images and clearer metadata.
 - [x] Add a dedicated full-article reading surface with previous/next navigation.
-- [ ] Add bulk article actions for read, save, download, and remove download.
+- [x] Add bulk article actions for read, save, download, and remove download.
 - [ ] Improve offline controls with scope counts, sync time, storage details, and clearing controls.
 - [ ] Add desktop keyboard shortcuts for article triage.
 - [ ] Add optional comfortable and compact queue layouts.

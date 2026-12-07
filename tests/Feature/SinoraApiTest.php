@@ -77,6 +77,45 @@ class SinoraApiTest extends TestCase
     }
 
     /**
+     * Verify that bounded bulk actions update only the selected articles.
+     */
+    public function test_bulk_actions_update_selected_articles(): void
+    {
+        $user = User::factory()->create();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        $selected = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'selected',
+            'title' => 'Selected article',
+            'url' => 'https://example.test/selected',
+        ]);
+        $notSelected = Article::create([
+            'feed_id' => $feed->id,
+            'guid' => 'not-selected',
+            'title' => 'Not selected article',
+            'url' => 'https://example.test/not-selected',
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/articles/bulk-action', [
+                'article_ids' => [$selected->id],
+                'action' => 'mark_read',
+            ])
+            ->assertOk()
+            ->assertJsonPath('updated', 1);
+
+        $this->assertDatabaseHas('article_states', [
+            'user_id' => $user->id,
+            'article_id' => $selected->id,
+            'is_read' => true,
+        ]);
+        $this->assertDatabaseMissing('article_states', [
+            'user_id' => $user->id,
+            'article_id' => $notSelected->id,
+        ]);
+    }
+
+    /**
      * Verify that article search matches extracted content and feed metadata.
      */
     public function test_article_search_matches_content_and_feed_metadata(): void

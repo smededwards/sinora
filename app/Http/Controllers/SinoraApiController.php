@@ -397,6 +397,50 @@ class SinoraApiController extends Controller
     }
 
     /**
+     * Apply one reading action to a bounded set of articles.
+     *
+     * @param  Request  $request  The authenticated bulk action request.
+     */
+    public function bulkAction(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'article_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'article_ids.*' => ['integer', 'distinct', 'exists:articles,id'],
+            'action' => ['required', 'string', 'in:mark_read,mark_unread,save,unsave,download,remove_download'],
+        ]);
+        $timestamp = now();
+        $articleIds = array_map('intval', $data['article_ids']);
+        $action = $data['action'];
+
+        if (in_array($action, ['mark_read', 'mark_unread', 'save', 'unsave', 'download'], true)) {
+            $state = match ($action) {
+                'mark_read' => ['is_read' => true],
+                'mark_unread' => ['is_read' => false],
+                'save' => ['is_saved' => true],
+                'unsave' => ['is_saved' => false],
+                'download' => ['downloaded_at' => $timestamp],
+            };
+            $rows = array_map(fn (int $articleId): array => [
+                'user_id' => $request->user()->id,
+                'article_id' => $articleId,
+                ...$state,
+                'client_updated_at' => $timestamp,
+                'created_at' => $timestamp,
+                'updated_at' => $timestamp,
+            ], $articleIds);
+            $columns = array_keys($state);
+            ArticleState::upsert($rows, ['user_id', 'article_id'], [...$columns, 'client_updated_at', 'updated_at']);
+        } else {
+            ArticleState::query()
+                ->where('user_id', $request->user()->id)
+                ->whereIn('article_id', $articleIds)
+                ->update(['downloaded_at' => null, 'client_updated_at' => $timestamp]);
+        }
+
+        return response()->json(['updated' => count($articleIds), 'article_ids' => $articleIds]);
+    }
+
+    /**
      * Return one article with its authenticated user's reading state.
      *
      * @param  Request  $request  The authenticated article request.

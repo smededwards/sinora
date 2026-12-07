@@ -699,6 +699,37 @@ h2 {
     gap: 12px;
 }
 
+.bulk-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+}
+
+.bulk-select-all,
+.article-selection {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted-foreground);
+    font-size: .78rem;
+    cursor: pointer;
+}
+
+.bulk-actions .article-actions {
+    margin: 0;
+}
+
+.bulk-selection-count {
+    color: var(--muted-foreground);
+    font-size: .78rem;
+}
+
 .article-title {
     padding: 0;
     color: var(--card-foreground);
