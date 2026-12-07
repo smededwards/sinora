@@ -76,7 +76,7 @@ back to the relevant milestone and keep the same acceptance criteria.
 - [x] Add compact article cards with featured images and clearer metadata.
 - [x] Add a dedicated full-article reading surface with previous/next navigation.
 - [x] Add bulk article actions for read, save, download, and remove download.
-- [ ] Improve offline controls with scope counts, sync time, storage details, and clearing controls.
+- [x] Improve offline controls with scope counts, sync time, storage details, and clearing controls.
 - [ ] Add desktop keyboard shortcuts for article triage.
 - [ ] Add optional comfortable and compact queue layouts.
 - [ ] Keep discovery, rules, and automation out of the MVP until the core reading workflow is proven.

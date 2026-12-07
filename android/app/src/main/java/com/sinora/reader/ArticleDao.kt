@@ -34,4 +34,12 @@ interface ArticleDao {
      */
     @Query("DELETE FROM downloaded_articles WHERE offline_key = :offlineKey")
     suspend fun remove(offlineKey: String): Int
+
+    /**
+     * Remove every locally downloaded article.
+     *
+     * @return The number of removed rows.
+     */
+    @Query("DELETE FROM downloaded_articles")
+    suspend fun clear(): Int
 }

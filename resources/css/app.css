@@ -272,6 +272,30 @@ select:focus-visible {
     margin-top: 28px;
 }
 
+.offline-summary {
+    margin: 18px 0 8px;
+    padding: 12px;
+    border: 1px solid var(--sidebar-border);
+    border-radius: var(--radius);
+    background: var(--sidebar-accent);
+}
+
+.offline-summary .navigation-section-label {
+    margin: 0 0 8px;
+    padding: 0;
+}
+
+.offline-summary-line {
+    margin: 5px 0;
+    color: var(--sidebar-foreground);
+    font-size: .78rem;
+}
+
+.offline-summary .quiet-button {
+    width: 100%;
+    margin-top: 8px;
+}
+
 .navigation-close {
     display: grid;
     width: 44px;

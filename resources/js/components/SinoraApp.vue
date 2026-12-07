@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { enqueueCapture, flushCaptureQueue as flushQueuedCaptures, readCaptureQueue as readStoredCaptureQueue } from '../captureQueue';
-import { listOfflineArticles, removeOfflineArticle, saveOfflineArticle } from '../offlineStore';
+import { clearOfflineArticles, listOfflineArticles, removeOfflineArticle, saveOfflineArticle } from '../offlineStore';
 import UiBadge from './ui/UiBadge.vue';
 import UiButton from './ui/UiButton.vue';
 
@@ -11,6 +11,7 @@ const captureQueueKey = 'sinora_capture_queue';
 const automaticOfflineKey = 'sinora_automatic_offline_downloads';
 const syncMutationQueueKey = 'sinora_sync_mutations';
 const syncCursorKey = 'sinora_sync_cursor';
+const offlineLastSyncedKey = 'sinora_offline_last_synced';
 const token = ref(localStorage.getItem(tokenKey));
 const themePreference = ref(readThemePreference());
 const systemThemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -59,6 +60,9 @@ const searchQuery = ref('');
 const readingScale = ref(readReadingScale());
 const isOnline = ref(navigator.onLine);
 const offlineArticleCount = ref(0);
+const offlineLastSyncedAt = ref(localStorage.getItem(offlineLastSyncedKey));
+const offlineStorageUsage = ref(null);
+const offlineStorageQuota = ref(null);
 const feedUrl = ref('');
 const feedTagId = ref('');
 const feedTagName = ref('');
@@ -671,7 +675,48 @@ async function loadReader(filter = activeFilter.value) {
  * @returns {Promise<void>} Resolves after the local count is updated.
  */
 async function updateOfflineArticleCount() {
-    offlineArticleCount.value = (await listOfflineArticles()).length;
+    const localArticles = await listOfflineArticles();
+    offlineArticleCount.value = localArticles.length;
+    if (navigator.storage?.estimate) {
+        const estimate = await navigator.storage.estimate();
+        offlineStorageUsage.value = estimate.usage || 0;
+        offlineStorageQuota.value = estimate.quota || 0;
+    }
+}
+
+/**
+ * Format a byte count for the offline storage summary.
+ *
+ * @param {number|null} bytes The byte count to format.
+ * @returns {string} A compact human-readable size.
+ */
+function formatStorageSize(bytes) {
+    if (!bytes) {
+        return '0 B';
+    }
+
+    const units = ['B', 'KB', 'MB', 'GB'];
+    const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+
+    return `${(bytes / (1024 ** index)).toFixed(index ? 1 : 0)} ${units[index]}`;
+}
+
+/**
+ * Clear locally stored article copies without changing server subscriptions.
+ *
+ * @returns {Promise<void>} Resolves after local offline storage is cleared.
+ */
+async function clearOfflineStorage() {
+    if (!offlineArticleCount.value || !window.confirm('Clear all locally downloaded articles from this device?')) {
+        return;
+    }
+
+    await clearOfflineArticles();
+    await updateOfflineArticleCount();
+    if (activeFilter.value === 'downloads' && navigator.onLine === false) {
+        articles.value = [];
+    }
+    actionMessage.value = 'Local offline articles cleared. Your server subscriptions are unchanged.';
 }
 
 /**
@@ -854,6 +899,8 @@ async function syncStateAfterReconnect() {
         const data = await request(`/sync/pull${query}`);
         applyPulledArticleStates(data.article_states || []);
         localStorage.setItem(syncCursorKey, data.cursor);
+        offlineLastSyncedAt.value = new Date().toISOString();
+        localStorage.setItem(offlineLastSyncedKey, offlineLastSyncedAt.value);
     } catch (error) {
         if (!isNetworkFailure(error)) {
             actionMessage.value = error.message;
@@ -1701,6 +1748,14 @@ watch(navigationOpen, (open) => {
                     Manage feeds
                 </a>
             </nav>
+            <section class="offline-summary" aria-labelledby="offline-summary-heading">
+                <p id="offline-summary-heading" class="navigation-section-label">Offline reading</p>
+                <p class="offline-summary-line"><strong>{{ offlineArticleCount }}</strong> article{{ offlineArticleCount === 1 ? '' : 's' }} stored on this device</p>
+                <p class="offline-summary-line">{{ automaticOffline.feedIds.length + automaticOffline.tagIds.length }} automatic scope{{ automaticOffline.feedIds.length + automaticOffline.tagIds.length === 1 ? '' : 's' }}</p>
+                <p class="offline-summary-line">Last sync: {{ offlineLastSyncedAt ? new Date(offlineLastSyncedAt).toLocaleString() : 'Not synced yet' }}</p>
+                <p class="offline-summary-line">Storage: {{ formatStorageSize(offlineStorageUsage) }}<span v-if="offlineStorageQuota"> of {{ formatStorageSize(offlineStorageQuota) }}</span></p>
+                <button class="quiet-button" type="button" :disabled="!offlineArticleCount" @click="clearOfflineStorage">Clear local downloads</button>
+            </section>
             <p class="navigation-section-label">Sources</p>
             <nav aria-label="Feed sources">
                 <a v-for="feed in feeds" :key="'source-feed-' + feed.id" class="nav-link nav-link-source" :class="{ active: activeFeedId === feed.id }" href="#latest" @click.prevent="selectFeed(feed)">
