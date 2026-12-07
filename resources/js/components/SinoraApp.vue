@@ -48,9 +48,13 @@ const activeFeedId = ref(null);
 const activeTagId = ref(null);
 const articleCounts = ref({ latest: 0, saved: 0, downloads: 0, unread: 0 });
 const selectedArticle = ref(null);
+const selectedArticleIds = ref([]);
+const bulkActionInProgress = ref(false);
 const selectedArticleIndex = computed(() => articles.value.findIndex((article) => article.id === selectedArticle.value?.id));
 const hasPreviousArticle = computed(() => selectedArticleIndex.value > 0);
 const hasNextArticle = computed(() => selectedArticleIndex.value >= 0 && selectedArticleIndex.value < articles.value.length - 1);
+const selectedArticleCount = computed(() => selectedArticleIds.value.length);
+const allArticlesSelected = computed(() => articles.value.length > 0 && selectedArticleCount.value === articles.value.length);
 const searchQuery = ref('');
 const readingScale = ref(readReadingScale());
 const isOnline = ref(navigator.onLine);
@@ -1458,6 +1462,72 @@ async function removeDownload(article) {
 }
 
 /**
+ * Toggle one article in the bulk-action selection.
+ *
+ * @param {number} articleId The article identifier to toggle.
+ */
+function toggleArticleSelection(articleId) {
+    selectedArticleIds.value = selectedArticleIds.value.includes(articleId)
+        ? selectedArticleIds.value.filter((id) => id !== articleId)
+        : [...selectedArticleIds.value, articleId];
+}
+
+/**
+ * Select or clear every article currently visible in the queue.
+ */
+function toggleAllArticleSelection() {
+    selectedArticleIds.value = allArticlesSelected.value ? [] : articles.value.map((article) => article.id);
+}
+
+/**
+ * Apply a bulk action to the selected queue articles.
+ *
+ * @param {string} action The server-supported bulk action.
+ * @returns {Promise<void>} Resolves after the selected articles are updated.
+ */
+async function applyBulkAction(action) {
+    if (!selectedArticleCount.value || bulkActionInProgress.value) {
+        return;
+    }
+
+    bulkActionInProgress.value = true;
+    const selectedArticles = articles.value.filter((article) => selectedArticleIds.value.includes(article.id));
+    try {
+        if (navigator.onLine === false) {
+            actionMessage.value = 'Bulk actions need a connection. Reconnect to continue.';
+            return;
+        }
+
+        await request('/articles/bulk-action', {
+            method: 'POST',
+            body: JSON.stringify({ article_ids: selectedArticleIds.value, action }),
+        });
+        if (action === 'download') {
+            await Promise.all(selectedArticles.map((article) => saveOfflineArticle(article)));
+        } else if (action === 'remove_download') {
+            await Promise.all(selectedArticles.map((article) => removeOfflineArticle(article)));
+        }
+
+        selectedArticles.forEach((article) => {
+            if (action === 'mark_read') article.is_read = true;
+            if (action === 'mark_unread') article.is_read = false;
+            if (action === 'save') article.is_saved = true;
+            if (action === 'unsave') article.is_saved = false;
+            if (action === 'download') article.downloaded_at = new Date().toISOString();
+            if (action === 'remove_download') article.downloaded_at = null;
+        });
+        const count = selectedArticleCount.value;
+        actionMessage.value = `${count} article${count === 1 ? '' : 's'} updated.`;
+        selectedArticleIds.value = [];
+        await loadReader();
+    } catch (error) {
+        actionMessage.value = error.message;
+    } finally {
+        bulkActionInProgress.value = false;
+    }
+}
+
+/**
  * Queue the URL currently entered in the capture form.
  *
  * @returns {Promise<void>} Resolves when the capture has been accepted.
@@ -1799,10 +1869,29 @@ watch(navigationOpen, (open) => {
             <p v-else-if="loading" class="empty-state">Loading your feeds…</p>
             <p v-else-if="articles.length === 0" class="empty-state">No articles in this view. Refresh your feeds or save a page to Sinora.</p>
             <ul v-else class="article-list">
+                <li class="bulk-actions" aria-label="Bulk article actions">
+                    <label class="bulk-select-all">
+                        <input type="checkbox" :checked="allArticlesSelected" :disabled="bulkActionInProgress" @change="toggleAllArticleSelection">
+                        <span>Select all {{ articles.length }}</span>
+                    </label>
+                    <span v-if="selectedArticleCount" class="bulk-selection-count">{{ selectedArticleCount }} selected</span>
+                    <div class="article-actions">
+                        <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('mark_read')">Mark read</button>
+                        <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('mark_unread')">Mark unread</button>
+                        <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('save')">Save</button>
+                        <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('unsave')">Unsave</button>
+                        <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('download')">Download</button>
+                        <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('remove_download')">Remove download</button>
+                    </div>
+                </li>
                 <li v-for="article in articles" :key="article.id" class="article-card" :class="{ 'is-read': article.is_read }">
                     <img v-if="article.image_url" class="article-card-image" :src="article.image_url" :alt="''" loading="lazy" decoding="async">
                     <div class="article-card-body">
                         <div class="article-card-context">
+                            <label class="article-selection">
+                                <input type="checkbox" :checked="selectedArticleIds.includes(article.id)" :disabled="bulkActionInProgress" :aria-label="`Select ${article.title}`" @change="toggleArticleSelection(article.id)">
+                                <span>Select</span>
+                            </label>
                             <p class="article-source">{{ article.feed?.title }}</p>
                             <div class="article-state-list" aria-label="Article state">
                                 <span v-if="article.is_saved" class="article-state">Saved</span>
