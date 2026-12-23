@@ -833,7 +833,7 @@ h2 {
 .article-card-context {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 12px;
 }
 
@@ -918,6 +918,7 @@ h2 {
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 4px;
+    margin-left: auto;
 }
 
 .article-state {
@@ -1165,7 +1166,7 @@ h2 {
     }
 
     .content-header-actions .quiet-button {
-        flex: 1 1 140px;
+        flex: 0 1 auto;
     }
 
     .capture-form {

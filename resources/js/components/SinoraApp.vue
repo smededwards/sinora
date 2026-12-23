@@ -2005,10 +2005,7 @@ watch(navigationOpen, (open) => {
                     <span class="connectivity-status" :class="{ 'is-offline': !isOnline }" role="status">
                         {{ isOnline ? 'Online' : `Offline, ${offlineArticleCount} downloaded` }}
                     </span>
-                    <button class="quiet-button" type="button" :disabled="refreshing || !isOnline" @click="refresh">
-                        {{ refreshing ? 'Refreshing…' : 'Refresh' }}
-                    </button>
-                    <button class="quiet-button" type="button" :disabled="markingAllRead" @click="markAllRead">
+                    <button v-if="!selectedArticle" class="quiet-button" type="button" :disabled="markingAllRead" @click="markAllRead">
                         {{ markingAllRead ? 'Marking…' : 'Mark all as read' }}
                     </button>
                 </div>
