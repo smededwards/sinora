@@ -53,6 +53,12 @@ class FeedRefreshService
                         'feed_id' => $feed->id,
                         'guid' => $item['guid'],
                     ]);
+                    if (! $article->exists) {
+                        $article = Article::query()->firstOrNew([
+                            'feed_id' => $feed->id,
+                            'url' => $item['url'],
+                        ]);
+                    }
                     $wasExtracted = $article->exists && $article->content_source === 'extracted';
                     $article->fill($wasExtracted ? [...$item, 'content' => $article->content] : [
                         ...$item,

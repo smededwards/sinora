@@ -69,6 +69,38 @@ class FeedRefreshTest extends TestCase
     }
 
     /**
+     * Verify that a publisher changing an item's GUID does not duplicate its URL.
+     */
+    public function test_refresh_matches_an_existing_article_by_url_when_its_guid_changes(): void
+    {
+        Queue::fake();
+        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        Http::fake(['https://example.test/feed.xml' => Http::sequence()
+            ->push(<<<'XML'
+                <rss version="2.0"><channel><title>Example</title><item>
+                    <guid>old-guid</guid><title>First article</title><link>https://example.test/one</link>
+                </item></channel></rss>
+                XML)
+            ->push(<<<'XML'
+                <rss version="2.0"><channel><title>Example</title><item>
+                    <guid>new-guid</guid><title>Updated article</title><link>https://example.test/one</link>
+                </item></channel></rss>
+                XML)]);
+
+        $refresh = app(FeedRefreshService::class);
+        $refresh->refresh($feed);
+        $refresh->refresh($feed);
+
+        $this->assertDatabaseCount('articles', 1);
+        $this->assertDatabaseHas('articles', [
+            'feed_id' => $feed->id,
+            'guid' => 'new-guid',
+            'title' => 'Updated article',
+            'url' => 'https://example.test/one',
+        ]);
+    }
+
+    /**
      * Verify that old refresh history is removed with the existing daily cleanup.
      */
     public function test_old_refresh_history_is_pruned(): void
