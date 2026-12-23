@@ -25,6 +25,14 @@ class SinoraApiTest extends TestCase
         $this->getJson('/api/articles')->assertUnauthorized();
     }
 
+    /**
+     * Verify that API guests without JSON headers receive an unauthorized response.
+     */
+    public function test_unauthenticated_browser_requests_to_the_api_are_rejected(): void
+    {
+        $this->get('/api/articles')->assertUnauthorized();
+    }
+
     public function test_valid_login_returns_a_personal_access_token(): void
     {
         $user = User::factory()->create(['email' => 'owner@example.test', 'password' => 'secret']);
