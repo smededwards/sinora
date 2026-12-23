@@ -248,11 +248,21 @@ class SinoraApiTest extends TestCase
             ),
         ]);
         $user = User::factory()->create();
-        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        $feed = Feed::create([
+            'title' => 'Example',
+            'xml_url' => 'https://example.test/feed.xml',
+            'health_status' => 'error',
+            'last_error' => 'Previous refresh failed.',
+        ]);
 
         $this->actingAs($user, 'sanctum')->postJson('/api/refresh')->assertAccepted()->assertJsonPath('queued', 1);
 
-        Queue::assertPushed(RefreshFeed::class, fn (RefreshFeed $job): bool => $job->feed->is($feed));
+        Queue::assertPushed(RefreshFeed::class, fn (RefreshFeed $job): bool => $job->feed->is($feed) && $job->queue === 'feeds');
+        $this->assertDatabaseHas('feeds', [
+            'id' => $feed->id,
+            'health_status' => 'pending',
+            'last_error' => null,
+        ]);
     }
 
     /**

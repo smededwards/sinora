@@ -53,7 +53,7 @@ Keep one long-running queue worker and one scheduler invocation per production
 environment. The worker must use the same release and environment as Laravel:
 
 ```sh
-php artisan queue:work redis --sleep=1 --tries=3 --timeout=3600
+php artisan queue:work redis --queue=feeds,default --sleep=1 --tries=3 --timeout=3600
 * * * * * cd /var/www/sinora && php artisan schedule:run >> /dev/null 2>&1
 ```
 
