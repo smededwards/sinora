@@ -81,7 +81,7 @@ class MainActivity : Activity() {
             )
         }
 
-        webView.loadUrl(sharedUrl(intent))
+        webView.loadUrl(sharedUrl(intent), mapOf("ngrok-skip-browser-warning" to "true"))
     }
 
     /**

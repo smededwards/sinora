@@ -1,4 +1,14 @@
-const cacheName = 'sinora-shell-v4';
+const cacheName = 'sinora-shell-v5';
+
+/**
+ * Fetch same-origin content without the ngrok browser warning interstitial.
+ *
+ * @param {Request|string} request The application resource to fetch.
+ * @returns {Promise<Response>} The network response.
+ */
+const fetchResource = (request) => fetch(request, {
+    headers: { 'ngrok-skip-browser-warning': 'true' },
+});
 
 /**
  * Cache the document and its built assets so the reader can start without a network connection.
@@ -7,7 +17,7 @@ const cacheName = 'sinora-shell-v4';
  */
 const cacheApplicationShell = async () => {
     const cache = await caches.open(cacheName);
-    const response = await fetch('/');
+    const response = await fetchResource('/');
     const document = await response.clone().text();
     const assetPaths = [...document.matchAll(/(?:src|href)="([^"]+)"/g)]
         .map((match) => match[1])
@@ -15,7 +25,7 @@ const cacheApplicationShell = async () => {
 
     await cache.put('/', response);
     await Promise.all(assetPaths.map(async (path) => {
-        const asset = await fetch(path);
+        const asset = await fetchResource(path);
 
         if (asset.ok) {
             await cache.put(path, asset);
@@ -73,7 +83,7 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (request.mode === 'navigate') {
-        event.respondWith(fetch(request)
+        event.respondWith(fetchResource(request)
             .then((response) => {
                 const copy = response.clone();
                 caches.open(cacheName).then((cache) => cache.put(request, copy));
@@ -86,7 +96,7 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (['script', 'style', 'font', 'image'].includes(request.destination)) {
-        event.respondWith(caches.match(request).then((cached) => cached || fetch(request)
+        event.respondWith(caches.match(request).then((cached) => cached || fetchResource(request)
             .then((response) => {
                 const copy = response.clone();
                 caches.open(cacheName).then((cache) => cache.put(request, copy));
