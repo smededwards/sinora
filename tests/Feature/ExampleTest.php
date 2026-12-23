@@ -20,13 +20,15 @@ class ExampleTest extends TestCase
     }
 
     /**
-     * Verify that USB-local requests load assets from the USB-local origin.
+     * Verify that USB-local requests use root-relative asset URLs.
      */
-    public function test_usb_local_requests_use_local_asset_urls(): void
+    public function test_usb_local_requests_use_root_relative_asset_urls(): void
     {
         $this->get('http://localhost/')
             ->assertOk()
-            ->assertSee('http://localhost/build/assets/', false)
+            ->assertSee('href="/build/assets/', false)
+            ->assertSee('src="/build/assets/', false)
+            ->assertDontSee('http://localhost/build/assets/', false)
             ->assertDontSee('https://app.sinora.local/build/assets/', false);
     }
 }
