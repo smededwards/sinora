@@ -23,13 +23,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Vite::createAssetPathsUsing(function (string $path, ?bool $secure): string {
-            if (request()->getHost() === 'localhost') {
-                return 'http://localhost/'.ltrim($path, '/');
-            }
-
-            return asset($path, $secure);
-        });
+        Vite::createAssetPathsUsing(fn (string $path): string => '/'.ltrim($path, '/'));
 
         RateLimiter::for('login', function (Request $request): Limit {
             return Limit::perMinute(5)

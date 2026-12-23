@@ -482,6 +482,10 @@ class SinoraApiController extends Controller
     {
         $queued = 0;
         Feed::query()->where('subscribed', true)->each(function (Feed $feed) use (&$queued): void {
+            $feed->update([
+                'health_status' => 'pending',
+                'last_error' => null,
+            ]);
             RefreshFeed::dispatch($feed);
             $queued++;
         });

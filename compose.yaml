@@ -9,6 +9,7 @@ services:
         extra_hosts:
             - 'host.docker.internal:host-gateway'
         ports:
+            - '127.0.0.1:${SINORA_HTTP_PORT:-8081}:80'
             - '${VITE_PORT:-5173}:${VITE_PORT:-5173}'
         environment:
             WWWUSER: '${WWWUSER}'
@@ -47,7 +48,7 @@ services:
             args:
                 WWWGROUP: '${WWWGROUP}'
         image: 'sail-8.4/app'
-        command: 'php artisan queue:work redis --sleep=1 --tries=3 --timeout=3600'
+        command: 'php artisan queue:work redis --queue=feeds,default --sleep=1 --tries=3 --timeout=3600'
         environment:
             WWWUSER: '${WWWUSER}'
             LARAVEL_SAIL: 1
