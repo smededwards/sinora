@@ -200,7 +200,23 @@ function handleNavigationKeydown(event) {
  * @returns {void}
  */
 function openFeedManagement() {
-    document.getElementById('feed-management')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('feed-management')?.scrollIntoView({ block: 'start' });
+}
+
+/**
+ * Format a feed URL so similarly named subscriptions can be distinguished.
+ *
+ * @param {Object} feed The feed whose source address should be shown.
+ * @returns {string} The feed host and path, or its original URL when invalid.
+ */
+function feedAddress(feed) {
+    try {
+        const url = new URL(feed.xml_url);
+
+        return `${url.hostname}${url.pathname.replace(/\/$/, '')}`;
+    } catch {
+        return feed.xml_url || '';
+    }
 }
 
 const tags = computed(() => navigationTags.value.length > 0
@@ -322,6 +338,7 @@ async function request(path, options = {}) {
  */
 async function signIn() {
     loginError.value = '';
+    actionMessage.value = '';
 
     try {
         const data = await request('/login', {
@@ -1239,6 +1256,10 @@ async function retryArticleExtraction(article) {
  * @returns {Promise<void>} Resolves when the refresh and reload finish.
  */
 async function refresh() {
+    if (!token.value) {
+        return;
+    }
+
     refreshing.value = true;
     actionMessage.value = 'Refreshing feeds…';
     try {
@@ -1863,7 +1884,8 @@ watch(navigationOpen, (open) => {
             <input id="feed-search" v-model="feedSearch" type="search" placeholder="Find a feed…">
             <nav aria-label="Feed sources">
                 <a v-for="feed in visibleFeeds" :key="'source-feed-' + feed.id" class="nav-link nav-link-source" :class="{ active: activeFeedId === feed.id }" href="#latest" @click.prevent="selectFeed(feed)">
-                    {{ feed.title }} <span>{{ feed.unread_count || 0 }}</span>
+                    <span class="feed-nav-label"><span>{{ feed.title }}</span><small>{{ feedAddress(feed) }}</small></span>
+                    <span class="feed-nav-count">{{ feed.unread_count || 0 }}</span>
                 </a>
                 <p v-if="!visibleFeeds.length" class="muted">{{ feeds.length ? 'No matching feeds.' : 'No feeds yet.' }}</p>
                 <a v-for="tag in tags" :key="'source-tag-' + tag.id" class="nav-link nav-link-source" :class="{ active: activeTagId === tag.id }" href="#latest" @click.prevent="selectTag(tag)">
@@ -1881,7 +1903,6 @@ watch(navigationOpen, (open) => {
                 <input id="new-feed-tag" v-model="feedTagName" type="text" maxlength="100" placeholder="Or create a new tag…" @input="feedTagId = ''">
                 <UiButton type="submit" :disabled="addingFeed">{{ addingFeed ? 'Adding…' : 'Add feed' }}</UiButton>
             </form>
-            <a class="nav-link" href="#feed-management" @click.prevent="openFeedManagement">Feed settings</a>
             <section class="offline-summary" aria-labelledby="offline-summary-heading">
                 <h2 id="offline-summary-heading" class="navigation-section-label">Offline reading</h2>
                 <p class="offline-summary-line"><strong>{{ offlineArticleCount }}</strong> article{{ offlineArticleCount === 1 ? '' : 's' }} stored on this device</p>
@@ -1908,7 +1929,7 @@ watch(navigationOpen, (open) => {
                 <p v-if="loading" class="muted">Loading feeds…</p>
                     <div v-for="feed in visibleFeeds" :key="feed.id" class="feed-entry">
                         <div class="feed-link">
-                            <span>{{ feed.title }}</span>
+                            <span class="feed-link-copy"><span>{{ feed.title }}</span><small>{{ feedAddress(feed) }}</small></span>
                             <UiBadge :variant="feed.health_status === 'error' ? 'destructive' : 'secondary'">{{ feed.health_status }}</UiBadge>
                         </div>
                         <p v-if="feed.last_error" class="feed-error">{{ feed.last_error }}</p>
@@ -2016,8 +2037,9 @@ watch(navigationOpen, (open) => {
                 <p class="article-source">{{ selectedArticle.feed?.title }}</p>
                 <h3>{{ selectedArticle.title }}</h3>
                 <p class="article-meta">
-                    <span v-if="selectedArticle.author">{{ selectedArticle.author }} </span>{{ extractionLabel(selectedArticle) }}
-                    <template v-if="publishedLabel(selectedArticle)"> {{ publishedLabel(selectedArticle) }}</template>
+                    <span v-if="selectedArticle.author">{{ selectedArticle.author }}</span>
+                    <span>{{ extractionLabel(selectedArticle) }}</span>
+                    <time v-if="publishedLabel(selectedArticle)" :datetime="selectedArticle.published_at">{{ publishedLabel(selectedArticle) }}</time>
                 </p>
                 <div class="article-reader-toolbar">
                     <nav class="article-reader-navigation" aria-label="Article navigation">
@@ -2056,16 +2078,21 @@ watch(navigationOpen, (open) => {
                         <span>Select all {{ articles.length }}</span>
                     </label>
                     <span v-if="selectedArticleCount" class="bulk-selection-count">{{ selectedArticleCount }} selected</span>
-                    <div class="article-actions">
+                    <div v-if="selectedArticleCount" class="bulk-primary-actions">
                         <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('mark_read')">Mark read</button>
-                        <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('mark_unread')">Mark unread</button>
                         <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('save')">Save</button>
-                        <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('unsave')">Unsave</button>
-                        <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('download')">Download</button>
-                        <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('remove_download')">Remove download</button>
+                        <details class="bulk-more-actions">
+                            <summary>More actions</summary>
+                            <div class="article-actions">
+                                <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('mark_unread')">Mark unread</button>
+                                <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('unsave')">Unsave</button>
+                                <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('download')">Download</button>
+                                <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('remove_download')">Remove download</button>
+                            </div>
+                        </details>
                     </div>
                 </li>
-                <li v-for="article in articles" :key="article.id" class="article-card" :class="{ 'is-read': article.is_read }">
+                <li v-for="article in articles" :key="article.id" class="article-card" :class="{ 'is-read': article.is_read, 'has-image': article.image_url }">
                     <img v-if="article.image_url" class="article-card-image" :src="article.image_url" :alt="''" loading="lazy" decoding="async">
                     <div class="article-card-body">
                         <div class="article-card-context">
@@ -2081,8 +2108,9 @@ watch(navigationOpen, (open) => {
                         </div>
                         <h3><button class="article-title" type="button" @click="openArticle(article)">{{ article.title }}</button></h3>
                         <p class="article-meta">
-                            <span v-if="article.author">{{ article.author }} </span>{{ extractionLabel(article) }}
-                            <template v-if="publishedLabel(article)"> {{ publishedLabel(article) }}</template>
+                            <span v-if="article.author">{{ article.author }}</span>
+                            <span>{{ extractionLabel(article) }}</span>
+                            <time v-if="publishedLabel(article)" :datetime="article.published_at">{{ publishedLabel(article) }}</time>
                         </p>
                         <div class="article-actions">
                             <button class="quiet-button" type="button" @click="updateState(article, { is_read: !article.is_read })">
@@ -2118,8 +2146,10 @@ watch(navigationOpen, (open) => {
 }
 
 :deep(button:disabled) {
+    color: var(--muted-foreground);
+    background: var(--muted);
+    border-color: var(--border);
     cursor: not-allowed;
-    opacity: .5;
 }
 
 .content-header h2,
