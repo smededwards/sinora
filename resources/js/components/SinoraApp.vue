@@ -1880,6 +1880,17 @@ watch(navigationOpen, (open) => {
                 </a>
             </nav>
             <h2 class="navigation-section-label">Feeds</h2>
+            <form class="feed-form" @submit.prevent="addFeed">
+                <label class="sr-only" for="feed-url">Add an RSS or Atom feed</label>
+                <input id="feed-url" v-model="feedUrl" type="url" placeholder="Paste a feed URL…" required>
+                <select id="feed-tag" v-model="feedTagId" aria-label="Existing feed tag" @change="feedTagName = ''">
+                    <option value="">No tag</option>
+                    <option v-for="tag in tags" :key="tag.id" :value="String(tag.id)">{{ tag.name }}</option>
+                </select>
+                <label class="sr-only" for="new-feed-tag">Create a new tag</label>
+                <input id="new-feed-tag" v-model="feedTagName" type="text" maxlength="100" placeholder="Or create a new tag…" @input="feedTagId = ''">
+                <UiButton type="submit" :disabled="addingFeed">{{ addingFeed ? 'Adding…' : 'Add feed' }}</UiButton>
+            </form>
             <label class="sr-only" for="feed-search">Find a feed</label>
             <input id="feed-search" v-model="feedSearch" type="search" placeholder="Find a feed…">
             <nav aria-label="Feed sources">
@@ -1892,17 +1903,6 @@ watch(navigationOpen, (open) => {
                     # {{ tag.name }} <span>{{ tag.unread_count || 0 }}</span>
                 </a>
             </nav>
-            <form class="feed-form" @submit.prevent="addFeed">
-                <label class="sr-only" for="feed-url">Add an RSS or Atom feed</label>
-                <input id="feed-url" v-model="feedUrl" type="url" placeholder="Paste a feed URL…" required>
-                <select id="feed-tag" v-model="feedTagId" aria-label="Existing feed tag" @change="feedTagName = ''">
-                    <option value="">No tag</option>
-                    <option v-for="tag in tags" :key="tag.id" :value="String(tag.id)">{{ tag.name }}</option>
-                </select>
-                <label class="sr-only" for="new-feed-tag">Create a new tag</label>
-                <input id="new-feed-tag" v-model="feedTagName" type="text" maxlength="100" placeholder="Or create a new tag…" @input="feedTagId = ''">
-                <UiButton type="submit" :disabled="addingFeed">{{ addingFeed ? 'Adding…' : 'Add feed' }}</UiButton>
-            </form>
             <section class="offline-summary" aria-labelledby="offline-summary-heading">
                 <h2 id="offline-summary-heading" class="navigation-section-label">Offline reading</h2>
                 <p class="offline-summary-line"><strong>{{ offlineArticleCount }}</strong> article{{ offlineArticleCount === 1 ? '' : 's' }} stored on this device</p>
