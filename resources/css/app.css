@@ -119,14 +119,6 @@ select {
     font: inherit;
 }
 
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-}
-
 .sinora-shell {
     display: block;
     min-height: 100vh;
@@ -194,11 +186,6 @@ select:focus-visible {
 .refresh-toggle:hover:not(:disabled) {
     border-color: var(--ring);
     background: var(--accent);
-}
-
-.refresh-toggle:disabled {
-    cursor: not-allowed;
-    opacity: .45;
 }
 
 .navigation-toggle:hover {
@@ -541,20 +528,6 @@ h2 {
     background: var(--sidebar-accent);
 }
 
-.feed-retry:disabled,
-.feed-history-toggle:disabled,
-.feed-download:disabled {
-    cursor: wait;
-    opacity: .5;
-}
-
-.feed-retry:focus-visible,
-.feed-history-toggle:focus-visible,
-.feed-download:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-}
-
 .feed-history {
     margin: 4px 8px 8px;
     padding: 8px 8px 8px 22px;
@@ -601,13 +574,6 @@ h2 {
     margin-bottom: 20px;
     padding-bottom: 16px;
     border-bottom: 1px solid var(--border);
-}
-
-.content-header h2,
-.article-card h3,
-.article-reader h3 {
-    min-width: 0;
-    overflow-wrap: break-word;
 }
 
 .reader-tools {

@@ -2101,3 +2101,32 @@ watch(navigationOpen, (open) => {
         </section>
     </main>
 </template>
+
+<style scoped>
+:deep(button:focus-visible),
+:deep(a:focus-visible),
+:deep(input:focus-visible),
+:deep(select:focus-visible),
+:deep(summary:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+:deep(button:active:not(:disabled)),
+:deep(a:active) {
+    background-color: var(--accent);
+}
+
+:deep(button:disabled) {
+    cursor: not-allowed;
+    opacity: .5;
+}
+
+.content-header h2,
+.article-card h3,
+.article-reader h3 {
+    min-width: 0;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+}
+</style>
