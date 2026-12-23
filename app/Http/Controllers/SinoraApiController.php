@@ -262,6 +262,7 @@ class SinoraApiController extends Controller
         $search = trim($request->string('q')->value());
         $feedId = $request->integer('feed_id');
         $tagId = $request->integer('tag_id');
+        $filter = $request->string('filter')->value();
 
         $articles = Article::query()
             ->with(['feed:id,title', 'states' => fn ($query) => $query->where('user_id', $request->user()->id)])
@@ -279,8 +280,7 @@ class SinoraApiController extends Controller
                         ->orWhereHas('feed', fn ($feedQuery) => $feedQuery->where('title', 'like', $like));
                 });
             })
-            ->when(in_array($request->string('filter')->value(), ['saved', 'downloads', 'read', 'unread'], true), function ($query) use ($request): void {
-                $filter = $request->string('filter')->value();
+            ->when(in_array($filter, ['saved', 'downloads', 'read', 'unread'], true), function ($query) use ($request, $filter): void {
                 if ($filter === 'unread') {
                     $query->where(function ($articleQuery) use ($request): void {
                         $articleQuery
@@ -305,13 +305,24 @@ class SinoraApiController extends Controller
                     }
                 });
             })
+            ->when($feedId === 0 && $tagId === 0 && ! in_array($filter, ['saved', 'downloads', 'read', 'unread'], true), function ($query): void {
+                $query->where(function ($articleQuery): void {
+                    $articleQuery->whereNull('url')
+                        ->orWhere('url', '')
+                        ->orWhereIn('id', Article::query()
+                            ->selectRaw('MIN(id)')
+                            ->whereNotNull('url')
+                            ->where('url', '<>', '')
+                            ->groupBy('url'));
+                });
+            })
             ->latest('published_at')
             ->limit(min($request->integer('limit', 50), 100))
             ->get()
             ->map(function (Article $article): array {
                 $state = $article->states->first();
 
-                return array_merge($article->makeHidden('states')->toArray(), [
+                return array_merge($article->makeHidden(['states', 'content'])->toArray(), [
                     'is_read' => $state instanceof ArticleState && $state->is_read,
                     'is_saved' => $state instanceof ArticleState && $state->is_saved,
                     'downloaded_at' => $state instanceof ArticleState ? $state->downloaded_at : null,

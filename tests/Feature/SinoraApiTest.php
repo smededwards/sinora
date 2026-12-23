@@ -158,6 +158,43 @@ class SinoraApiTest extends TestCase
     }
 
     /**
+     * Verify that the main queue hides the same canonical story from overlapping feeds.
+     */
+    public function test_latest_articles_deduplicate_shared_urls_but_feed_views_keep_their_items(): void
+    {
+        $user = User::factory()->create();
+        $mainFeed = Feed::create(['title' => 'BBC News', 'xml_url' => 'https://example.test/main.xml']);
+        $categoryFeed = Feed::create(['title' => 'BBC UK', 'xml_url' => 'https://example.test/uk.xml']);
+        $url = 'https://example.test/news/shared-story';
+        $mainArticle = Article::create([
+            'feed_id' => $mainFeed->id,
+            'guid' => 'main-shared-story',
+            'title' => 'Shared story',
+            'url' => $url,
+            'content' => str_repeat('Full article text. ', 500),
+        ]);
+        $categoryArticle = Article::create([
+            'feed_id' => $categoryFeed->id,
+            'guid' => 'category-shared-story',
+            'title' => 'Shared story',
+            'url' => $url,
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/articles')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonMissingPath('0.content')
+            ->assertJsonPath('0.id', $mainArticle->id);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/articles?feed_id='.$categoryFeed->id)
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $categoryArticle->id);
+    }
+
+    /**
      * Verify that reader navigation exposes unread counts and scopes article queues.
      */
     public function test_navigation_returns_unread_counts_for_feeds_and_tags(): void
