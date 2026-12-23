@@ -48,9 +48,11 @@ const pendingCaptureCount = ref(readCaptureQueue().length);
 const activeFilter = ref('latest');
 const activeFeedId = ref(null);
 const activeTagId = ref(null);
+const managingFeeds = ref(false);
 const articleCounts = ref({ latest: 0, saved: 0, downloads: 0, unread: 0 });
 const selectedArticle = ref(null);
 const selectedArticleIds = ref([]);
+const selectionMode = ref(false);
 const bulkActionInProgress = ref(false);
 const selectedArticleIndex = computed(() => articles.value.findIndex((article) => article.id === selectedArticle.value?.id));
 const hasPreviousArticle = computed(() => selectedArticleIndex.value > 0);
@@ -195,12 +197,37 @@ function handleNavigationKeydown(event) {
 }
 
 /**
- * Scroll the navigation overlay to the feed management controls.
+ * Open the focused feed-management screen from navigation.
  *
  * @returns {void}
  */
-function openFeedManagement() {
-    document.getElementById('feed-management')?.scrollIntoView({ block: 'start' });
+async function openFeedManagement() {
+    managingFeeds.value = true;
+    selectedArticle.value = null;
+    selectedArticleIds.value = [];
+    selectionMode.value = false;
+    await closeNavigation();
+}
+
+/**
+ * Return to the current article queue from feed management.
+ *
+ * @returns {void} The reader queue becomes the active screen.
+ */
+function closeFeedManagement() {
+    managingFeeds.value = false;
+}
+
+/**
+ * Toggle bulk article selection without showing checkboxes in the reading list.
+ *
+ * @returns {void} Selection state is enabled or cleared.
+ */
+function toggleSelectionMode() {
+    selectionMode.value = !selectionMode.value;
+    if (!selectionMode.value) {
+        selectedArticleIds.value = [];
+    }
 }
 
 /**
@@ -983,6 +1010,9 @@ async function captureSharedPage() {
  * @returns {Promise<void>} Resolves when the selected queue has loaded.
  */
 async function selectFilter(filter) {
+    managingFeeds.value = false;
+    selectionMode.value = false;
+    selectedArticleIds.value = [];
     activeFilter.value = filter;
     activeFeedId.value = null;
     activeTagId.value = null;
@@ -999,6 +1029,9 @@ async function selectFilter(filter) {
  * @returns {Promise<void>} Resolves when the feed queue has loaded.
  */
 async function selectFeed(feed) {
+    managingFeeds.value = false;
+    selectionMode.value = false;
+    selectedArticleIds.value = [];
     activeFilter.value = 'latest';
     activeFeedId.value = feed.id;
     activeTagId.value = null;
@@ -1015,6 +1048,9 @@ async function selectFeed(feed) {
  * @returns {Promise<void>} Resolves when the tag queue has loaded.
  */
 async function selectTag(tag) {
+    managingFeeds.value = false;
+    selectionMode.value = false;
+    selectedArticleIds.value = [];
     activeFilter.value = 'latest';
     activeFeedId.value = null;
     activeTagId.value = tag.id;
@@ -1860,9 +1896,17 @@ watch(navigationOpen, (open) => {
         <button v-show="navigationOpen" class="navigation-backdrop" type="button" aria-label="Close navigation" tabindex="-1" @click="closeNavigation"></button>
         <aside v-show="navigationOpen" ref="navigationPanel" id="reader-navigation" class="sidebar" role="dialog" aria-modal="true" aria-label="Navigation" @keydown="handleNavigationKeydown">
             <div class="navigation-panel-header">
-                <div>
-                    <p class="navigation-panel-title">Sinora</p>
-                    <p class="muted">Your library and feeds</p>
+                <div class="navigation-brand">
+                    <div class="brand-mark brand-mark-small" aria-hidden="true">
+                        <svg viewBox="0 0 100 100" focusable="false">
+                            <rect width="100" height="100" fill="var(--primary)" />
+                            <text x="50" y="73" text-anchor="middle" fill="var(--primary-foreground)" font-family="Georgia, 'Times New Roman', serif" font-size="68" font-weight="600">S</text>
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="navigation-panel-title">Your library</p>
+                        <p class="muted">Feeds, saved stories and downloads</p>
+                    </div>
                 </div>
                 <button class="navigation-close" type="button" aria-label="Close navigation" title="Close navigation" @click="closeNavigation">
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1870,166 +1914,257 @@ watch(navigationOpen, (open) => {
                     </svg>
                 </button>
             </div>
-            <h2 class="navigation-section-label">Library</h2>
-            <nav aria-label="Sinora sections">
-                <a v-for="filter in filters" :key="filter.key" class="nav-link" :class="{ active: activeFilter === filter.key && !activeFeedId && !activeTagId }" href="#latest" @click.prevent="selectFilter(filter.key)">
-                    {{ filter.label }} <span>{{ articleCounts[filter.key] || 0 }}</span>
-                </a>
-                <a class="nav-link" href="#feed-management" @click.prevent="openFeedManagement">
-                    Manage feeds
-                </a>
-            </nav>
-            <h2 class="navigation-section-label">Feeds</h2>
-            <form class="feed-form" @submit.prevent="addFeed">
-                <label class="sr-only" for="feed-url">Add an RSS or Atom feed</label>
-                <input id="feed-url" v-model="feedUrl" type="url" placeholder="Paste a feed URL…" required>
-                <select id="feed-tag" v-model="feedTagId" aria-label="Existing feed tag" @change="feedTagName = ''">
-                    <option value="">No tag</option>
-                    <option v-for="tag in tags" :key="tag.id" :value="String(tag.id)">{{ tag.name }}</option>
-                </select>
-                <label class="sr-only" for="new-feed-tag">Create a new tag</label>
-                <input id="new-feed-tag" v-model="feedTagName" type="text" maxlength="100" placeholder="Or create a new tag…" @input="feedTagId = ''">
-                <UiButton type="submit" :disabled="addingFeed">{{ addingFeed ? 'Adding…' : 'Add feed' }}</UiButton>
-            </form>
-            <label class="sr-only" for="feed-search">Find a feed</label>
-            <input id="feed-search" v-model="feedSearch" type="search" placeholder="Find a feed…">
-            <nav aria-label="Feed sources">
-                <a v-for="feed in visibleFeeds" :key="'source-feed-' + feed.id" class="nav-link nav-link-source" :class="{ active: activeFeedId === feed.id }" href="#latest" @click.prevent="selectFeed(feed)">
-                    <span class="feed-nav-label"><span>{{ feed.title }}</span><small>{{ feedAddress(feed) }}</small></span>
-                    <span class="feed-nav-count">{{ feed.unread_count || 0 }}</span>
-                </a>
-                <p v-if="!visibleFeeds.length" class="muted">{{ feeds.length ? 'No matching feeds.' : 'No feeds yet.' }}</p>
-                <a v-for="tag in tags" :key="'source-tag-' + tag.id" class="nav-link nav-link-source" :class="{ active: activeTagId === tag.id }" href="#latest" @click.prevent="selectTag(tag)">
-                    # {{ tag.name }} <span>{{ tag.unread_count || 0 }}</span>
-                </a>
-            </nav>
-            <section class="offline-summary" aria-labelledby="offline-summary-heading">
-                <h2 id="offline-summary-heading" class="navigation-section-label">Offline reading</h2>
-                <p class="offline-summary-line"><strong>{{ offlineArticleCount }}</strong> article{{ offlineArticleCount === 1 ? '' : 's' }} stored on this device</p>
-                <p class="offline-summary-line">{{ automaticOffline.feedIds.length + automaticOffline.tagIds.length }} automatic scope{{ automaticOffline.feedIds.length + automaticOffline.tagIds.length === 1 ? '' : 's' }}</p>
-                <p class="offline-summary-line">Last sync: {{ offlineLastSyncedAt ? new Date(offlineLastSyncedAt).toLocaleString() : 'Not synced yet' }}</p>
-                <p class="offline-summary-line">Storage: {{ formatStorageSize(offlineStorageUsage) }}<span v-if="offlineStorageQuota"> of {{ formatStorageSize(offlineStorageQuota) }}</span></p>
-                <button class="quiet-button" type="button" :disabled="!offlineArticleCount" @click="clearOfflineStorage">Clear local downloads</button>
-            </section>
-            <section class="keyboard-shortcuts" aria-labelledby="keyboard-shortcuts-heading">
-                <h2 id="keyboard-shortcuts-heading" class="navigation-section-label">Keyboard shortcuts</h2>
-                <p><kbd>J</kbd><kbd>K</kbd> Move between articles</p>
-                <p><kbd>M</kbd> Read or unread <kbd>S</kbd> Save</p>
-                <p><kbd>D</kbd> Download <kbd>Esc</kbd> Close</p>
-            </section>
-            <section class="queue-layout-settings" aria-labelledby="queue-layout-heading">
-                <h2 id="queue-layout-heading" class="navigation-section-label">Queue layout</h2>
-                <div class="queue-layout-options" role="group" aria-label="Queue layout">
-                    <button class="quiet-button" type="button" :aria-pressed="queueLayout === 'comfortable'" @click="setQueueLayout('comfortable')">Comfortable</button>
-                    <button class="quiet-button" type="button" :aria-pressed="queueLayout === 'compact'" @click="setQueueLayout('compact')">Compact</button>
+            <div class="navigation-columns">
+                <div class="navigation-column">
+                    <h2 class="navigation-section-label">Library</h2>
+                    <nav aria-label="Sinora sections">
+                        <button v-for="filter in filters" :key="filter.key" class="nav-link" :class="{ active: activeFilter === filter.key && !activeFeedId && !activeTagId && !managingFeeds }" type="button" @click="selectFilter(filter.key)">
+                            {{ filter.label }} <span>{{ articleCounts[filter.key] || 0 }}</span>
+                        </button>
+                    </nav>
                 </div>
-            </section>
-            <section id="feed-management" class="feed-list feed-management" aria-labelledby="feeds-heading">
-                <h2 id="feeds-heading">Feed settings</h2>
-                <p v-if="loading" class="muted">Loading feeds…</p>
-                    <div v-for="feed in visibleFeeds" :key="feed.id" class="feed-entry">
-                        <div class="feed-link">
-                            <span class="feed-link-copy"><span>{{ feed.title }}</span><small>{{ feedAddress(feed) }}</small></span>
-                            <UiBadge :variant="feed.health_status === 'error' ? 'destructive' : 'secondary'">{{ feed.health_status }}</UiBadge>
-                        </div>
-                        <p v-if="feed.last_error" class="feed-error">{{ feed.last_error }}</p>
-                        <button class="feed-retry" type="button" :disabled="retryingFeedId === feed.id" @click="retryFeed(feed)">
-                            {{ retryingFeedId === feed.id ? 'Queueing…' : (feed.health_status === 'error' ? 'Retry feed' : 'Refresh feed') }}
-                        </button>
-                        <button class="feed-history-toggle" type="button" :disabled="loadingFeedHistoryId === feed.id" @click="toggleFeedHistory(feed)">
-                            {{ loadingFeedHistoryId === feed.id ? 'Loading history…' : (feedHistory[feed.id] ? 'Hide refresh history' : 'View refresh history') }}
-                        </button>
-                        <ol v-if="feedHistory[feed.id]" class="feed-history" :aria-label="`Refresh history for ${feed.title}`">
-                            <li v-for="refreshRun in feedHistory[feed.id]" :key="refreshRun.id">
-                                <span :class="`feed-history-status feed-history-status-${refreshRun.status}`">{{ refreshRun.status }}</span>
-                                <time :datetime="refreshRun.created_at">{{ new Date(refreshRun.created_at).toLocaleString() }}</time>
-                                <span v-if="refreshRun.status === 'succeeded'">{{ refreshRun.articles_count }} articles</span>
-                                <span v-else-if="refreshRun.error" class="feed-history-error">{{ refreshRun.error }}</span>
-                            </li>
-                        </ol>
-                        <button class="feed-download" type="button" :disabled="downloadingFeedId === feed.id" @click="downloadFeed(feed)">
-                            {{ downloadingFeedId === feed.id ? 'Downloading…' : 'Download feed' }}
-                        </button>
-                        <button class="feed-download" type="button" @click="toggleAutomaticFeed(feed)">
-                            {{ isAutomaticFeed(feed) ? 'Stop automatic offline' : 'Keep offline automatically' }}
-                        </button>
-                        <button class="feed-download" type="button" :disabled="unsubscribingFeedId === feed.id" @click="unsubscribeFeed(feed)">
-                            {{ unsubscribingFeedId === feed.id ? 'Removing…' : 'Remove feed' }}
-                        </button>
-                        <time v-if="feed.last_fetched_at" class="feed-fetched" :datetime="feed.last_fetched_at">Fetched {{ new Date(feed.last_fetched_at).toLocaleString() }}</time>
+                <div class="navigation-column navigation-feeds">
+                    <div class="navigation-section-heading">
+                        <h2 class="navigation-section-label">Feeds</h2>
+                        <button class="text-action" type="button" @click="openFeedManagement">Manage feeds</button>
                     </div>
-            </section>
-            <section v-if="tags.length" class="feed-list" aria-labelledby="tags-heading">
-                <h2 id="tags-heading">Tags</h2>
-                <div v-for="tag in tags" :key="tag.id" class="feed-entry">
-                    <div v-if="editingTagId === tag.id" class="tag-edit-form">
-                        <label class="sr-only" :for="'tag-name-' + tag.id">Rename {{ tag.name }}</label>
-                        <input :id="'tag-name-' + tag.id" v-model="editingTagName" type="text" maxlength="100">
-                        <div class="tag-actions">
-                            <button class="feed-download" type="button" :disabled="savingTagId === tag.id" @click="saveTag(tag)">
-                                {{ savingTagId === tag.id ? 'Saving…' : 'Save' }}
+                    <label class="sr-only" for="feed-search">Find a feed</label>
+                    <input id="feed-search" v-model="feedSearch" type="search" placeholder="Find a feed…">
+                    <nav aria-label="Feed sources">
+                        <button v-for="feed in visibleFeeds" :key="'source-feed-' + feed.id" class="nav-link nav-link-source" :class="{ active: activeFeedId === feed.id }" type="button" @click="selectFeed(feed)">
+                            <span class="feed-nav-label"><span>{{ feed.title }}</span><small>{{ feedAddress(feed) }}</small></span>
+                            <span class="feed-nav-count">{{ feed.unread_count || 0 }}</span>
+                        </button>
+                        <p v-if="!visibleFeeds.length" class="navigation-empty">{{ feeds.length ? 'No matching feeds.' : 'No feeds yet. Add one in Manage feeds.' }}</p>
+                    </nav>
+                    <details class="navigation-tags" v-if="tags.length">
+                        <summary>Tags <span>{{ tags.length }}</span></summary>
+                        <nav aria-label="Feed tags">
+                            <button v-for="tag in tags" :key="'source-tag-' + tag.id" class="nav-link" :class="{ active: activeTagId === tag.id }" type="button" @click="selectTag(tag)">
+                                <span># {{ tag.name }}</span><span>{{ tag.unread_count || 0 }}</span>
                             </button>
-                            <button class="feed-download" type="button" @click="cancelTagEdit">Cancel</button>
-                        </div>
-                    </div>
-                    <div v-else class="feed-link">
-                        <span>{{ tag.name }}</span>
-                        <button class="feed-download" type="button" @click="startTagEdit(tag)">Rename</button>
-                    </div>
-                    <button class="feed-download" type="button" :disabled="downloadingTagId === tag.id" @click="downloadTag(tag)">
-                        {{ downloadingTagId === tag.id ? 'Downloading…' : 'Download tag' }}
-                    </button>
-                    <button class="feed-download" type="button" @click="toggleAutomaticTag(tag)">
-                        {{ isAutomaticTag(tag) ? 'Stop automatic offline' : 'Keep offline automatically' }}
-                    </button>
-                    <button class="feed-download" type="button" :disabled="deletingTagId === tag.id" @click="deleteTag(tag)">
-                        {{ deletingTagId === tag.id ? 'Deleting…' : 'Delete tag' }}
-                    </button>
+                        </nav>
+                    </details>
+                    <p v-else class="navigation-empty">Tags help group your feeds.</p>
                 </div>
-            </section>
-            <button class="quiet-button" type="button" @click="signOut">Sign out</button>
-            <button class="quiet-button theme-toggle" type="button" :aria-label="theme === 'dark' ? 'Use light mode' : 'Use dark mode'" @click="toggleTheme">
-                {{ theme === 'dark' ? 'Light mode' : 'Dark mode' }}
-            </button>
+            </div>
+            <details class="navigation-settings">
+                <summary>Settings and offline reading</summary>
+                <section class="offline-summary" aria-labelledby="offline-summary-heading">
+                    <h2 id="offline-summary-heading" class="navigation-section-label">Offline reading</h2>
+                    <p class="offline-summary-line"><strong>{{ offlineArticleCount }}</strong> article{{ offlineArticleCount === 1 ? '' : 's' }} stored on this device</p>
+                    <p class="offline-summary-line">{{ automaticOffline.feedIds.length + automaticOffline.tagIds.length }} automatic scope{{ automaticOffline.feedIds.length + automaticOffline.tagIds.length === 1 ? '' : 's' }}</p>
+                    <p class="offline-summary-line">Last sync: {{ offlineLastSyncedAt ? new Date(offlineLastSyncedAt).toLocaleString() : 'Not synced yet' }}</p>
+                    <p class="offline-summary-line">Storage: {{ formatStorageSize(offlineStorageUsage) }}<span v-if="offlineStorageQuota"> of {{ formatStorageSize(offlineStorageQuota) }}</span></p>
+                    <button class="quiet-button" type="button" :disabled="!offlineArticleCount" @click="clearOfflineStorage">Clear local downloads</button>
+                </section>
+                <section class="queue-layout-settings" aria-labelledby="queue-layout-heading">
+                    <h2 id="queue-layout-heading" class="navigation-section-label">Queue layout</h2>
+                    <div class="queue-layout-options" role="group" aria-label="Queue layout">
+                        <button class="quiet-button" type="button" :aria-pressed="queueLayout === 'comfortable'" @click="setQueueLayout('comfortable')">Comfortable</button>
+                        <button class="quiet-button" type="button" :aria-pressed="queueLayout === 'compact'" @click="setQueueLayout('compact')">Compact</button>
+                    </div>
+                </section>
+                <section class="keyboard-shortcuts" aria-labelledby="keyboard-shortcuts-heading">
+                    <h2 id="keyboard-shortcuts-heading" class="navigation-section-label">Keyboard shortcuts</h2>
+                    <p><kbd>J</kbd><kbd>K</kbd> Move between articles</p>
+                    <p><kbd>M</kbd> Read or unread <kbd>S</kbd> Save</p>
+                    <p><kbd>D</kbd> Download <kbd>Esc</kbd> Close</p>
+                </section>
+                <button class="quiet-button" type="button" @click="signOut">Sign out</button>
+                <button class="quiet-button theme-toggle" type="button" :aria-label="theme === 'dark' ? 'Use light mode' : 'Use dark mode'" @click="toggleTheme">
+                    {{ theme === 'dark' ? 'Light mode' : 'Dark mode' }}
+                </button>
+            </details>
         </aside>
-        <section id="latest" class="content" aria-labelledby="latest-heading">
+        <section id="latest" class="content" :class="{ 'is-managing-feeds': managingFeeds }" aria-labelledby="latest-heading">
             <header class="content-header">
-                <div v-if="!selectedArticle">
-                    <h2 id="latest-heading">{{ searchQuery ? 'Search results' : `${activeScopeLabel} articles` }}</h2>
-                </div>
-                <div v-else>
+                <div v-if="selectedArticle">
                     <button class="back-button" type="button" @click="selectedArticle = null">Back to queue</button>
                     <h2 id="latest-heading">Reading article</h2>
                 </div>
+                <div v-else>
+                    <h2 id="latest-heading">{{ managingFeeds ? 'Your feeds' : (searchQuery ? 'Search results' : activeScopeLabel) }}</h2>
+                    <p v-if="!managingFeeds && !searchQuery" class="queue-count">{{ articles.length }} stories</p>
+                </div>
                 <div class="content-header-actions">
-                    <span class="connectivity-status" :class="{ 'is-offline': !isOnline }" role="status">
+                    <span v-if="!managingFeeds" class="connectivity-status" :class="{ 'is-offline': !isOnline }" role="status">
                         {{ isOnline ? 'Online' : `Offline, ${offlineArticleCount} downloaded` }}
                     </span>
-                    <button v-if="!selectedArticle" class="quiet-button" type="button" :disabled="markingAllRead" @click="markAllRead">
-                        {{ markingAllRead ? 'Marking…' : 'Mark all as read' }}
+                    <button v-if="managingFeeds" class="quiet-button" type="button" @click="closeFeedManagement">Back to reading</button>
+                    <button v-else-if="!selectedArticle" class="quiet-button" type="button" :aria-pressed="selectionMode" @click="toggleSelectionMode">
+                        {{ selectionMode ? 'Done selecting' : 'Select' }}
                     </button>
                 </div>
             </header>
-            <details v-if="!selectedArticle" class="reader-tools">
-                <summary>Reader tools</summary>
+            <section v-if="managingFeeds" id="feed-management" class="feed-management" aria-labelledby="feed-management-heading">
+                <div class="feed-management-intro">
+                    <div>
+                        <h3 id="feed-management-heading">Subscriptions</h3>
+                        <p>Add a feed or keep your current subscriptions up to date.</p>
+                    </div>
+                    <span class="feed-total">{{ feeds.length }} feeds</span>
+                </div>
+                <form class="feed-form feed-add-form" @submit.prevent="addFeed">
+                    <label for="feed-url">Feed address</label>
+                    <input id="feed-url" v-model="feedUrl" type="url" placeholder="Paste an RSS or Atom feed URL" required>
+                    <div class="feed-tag-fields">
+                        <label class="sr-only" for="feed-tag">Add to a tag</label>
+                        <select id="feed-tag" v-model="feedTagId" aria-label="Existing feed tag" @change="feedTagName = ''">
+                            <option value="">No tag</option>
+                            <option v-for="tag in tags" :key="tag.id" :value="String(tag.id)">{{ tag.name }}</option>
+                        </select>
+                        <label class="sr-only" for="new-feed-tag">Create a new tag</label>
+                        <input id="new-feed-tag" v-model="feedTagName" type="text" maxlength="100" placeholder="Or create a new tag" @input="feedTagId = ''">
+                    </div>
+                    <UiButton type="submit" :disabled="addingFeed">{{ addingFeed ? 'Adding feed…' : 'Add feed' }}</UiButton>
+                </form>
+                <div class="feed-management-toolbar">
+                    <label class="sr-only" for="feed-search">Search subscriptions</label>
+                    <input id="feed-search" v-model="feedSearch" type="search" placeholder="Search subscriptions…">
+                    <span>{{ visibleFeeds.length }} shown</span>
+                </div>
+                <p v-if="loading" class="empty-state">Loading feeds…</p>
+                <p v-else-if="!visibleFeeds.length" class="empty-state">{{ feeds.length ? 'No feeds match this search.' : 'You have not added any feeds yet.' }}</p>
+                <ul v-else class="managed-feed-list" aria-label="Feed subscriptions">
+                    <li v-for="feed in visibleFeeds" :key="'managed-' + feed.id" class="managed-feed">
+                        <div class="managed-feed-heading">
+                            <button class="managed-feed-title" type="button" @click="selectFeed(feed)">{{ feed.title }}</button>
+                            <UiBadge :variant="feed.health_status === 'error' ? 'destructive' : 'secondary'">{{ feed.health_status }}</UiBadge>
+                        </div>
+                        <p class="managed-feed-address">{{ feedAddress(feed) }}</p>
+                        <p v-if="feed.last_error" class="feed-error">{{ feed.last_error }}</p>
+                        <p v-if="feed.last_fetched_at" class="feed-fetched">Last refreshed {{ new Date(feed.last_fetched_at).toLocaleString() }}</p>
+                        <div class="managed-feed-actions">
+                            <button class="quiet-button" type="button" :disabled="retryingFeedId === feed.id" @click="retryFeed(feed)">
+                                {{ retryingFeedId === feed.id ? 'Queueing…' : (feed.health_status === 'error' ? 'Retry refresh' : 'Refresh now') }}
+                            </button>
+                            <button class="quiet-button destructive-action" type="button" :disabled="unsubscribingFeedId === feed.id" @click="unsubscribeFeed(feed)">
+                                {{ unsubscribingFeedId === feed.id ? 'Removing…' : 'Remove' }}
+                            </button>
+                            <details class="managed-feed-more">
+                                <summary>More</summary>
+                                <div>
+                                    <button class="quiet-button" type="button" :disabled="downloadingFeedId === feed.id" @click="downloadFeed(feed)">
+                                        {{ downloadingFeedId === feed.id ? 'Downloading…' : 'Download articles' }}
+                                    </button>
+                                    <button class="quiet-button" type="button" :aria-pressed="isAutomaticFeed(feed)" @click="toggleAutomaticFeed(feed)">
+                                        {{ isAutomaticFeed(feed) ? 'Offline sync on' : 'Keep offline' }}
+                                    </button>
+                                    <button class="quiet-button" type="button" :disabled="loadingFeedHistoryId === feed.id" @click="toggleFeedHistory(feed)">
+                                        {{ loadingFeedHistoryId === feed.id ? 'Loading history…' : (feedHistory[feed.id] ? 'Hide refresh history' : 'Refresh history') }}
+                                    </button>
+                                </div>
+                                <ol v-if="feedHistory[feed.id]" class="feed-history" :aria-label="`Refresh history for ${feed.title}`">
+                                    <li v-for="refreshRun in feedHistory[feed.id]" :key="refreshRun.id">
+                                        <span :class="`feed-history-status feed-history-status-${refreshRun.status}`">{{ refreshRun.status }}</span>
+                                        <time :datetime="refreshRun.created_at">{{ new Date(refreshRun.created_at).toLocaleString() }}</time>
+                                        <span v-if="refreshRun.status === 'succeeded'">{{ refreshRun.articles_count }} articles</span>
+                                        <span v-else-if="refreshRun.error" class="feed-history-error">{{ refreshRun.error }}</span>
+                                    </li>
+                                </ol>
+                            </details>
+                        </div>
+                    </li>
+                </ul>
+                <section v-if="tags.length" class="managed-tags" aria-labelledby="tags-heading">
+                    <h3 id="tags-heading">Tags</h3>
+                    <div v-for="tag in tags" :key="'managed-tag-' + tag.id" class="managed-tag">
+                        <template v-if="editingTagId === tag.id">
+                            <label class="sr-only" :for="'tag-name-' + tag.id">Rename {{ tag.name }}</label>
+                            <input :id="'tag-name-' + tag.id" v-model="editingTagName" type="text" maxlength="100">
+                            <button class="quiet-button" type="button" :disabled="savingTagId === tag.id" @click="saveTag(tag)">{{ savingTagId === tag.id ? 'Saving…' : 'Save' }}</button>
+                            <button class="quiet-button" type="button" @click="cancelTagEdit">Cancel</button>
+                        </template>
+                        <template v-else>
+                            <span>{{ tag.name }}</span>
+                            <button class="quiet-button" type="button" @click="startTagEdit(tag)">Rename</button>
+                            <button class="quiet-button" type="button" :disabled="downloadingTagId === tag.id" @click="downloadTag(tag)">{{ downloadingTagId === tag.id ? 'Downloading…' : 'Download tag' }}</button>
+                            <button class="quiet-button" type="button" :aria-pressed="isAutomaticTag(tag)" @click="toggleAutomaticTag(tag)">{{ isAutomaticTag(tag) ? 'Offline sync on' : 'Keep offline' }}</button>
+                            <button class="quiet-button destructive-action" type="button" :disabled="deletingTagId === tag.id" @click="deleteTag(tag)">{{ deletingTagId === tag.id ? 'Deleting…' : 'Delete tag' }}</button>
+                        </template>
+                    </div>
+                </section>
+            </section>
+            <template v-else-if="!selectedArticle">
+                <form class="queue-search" @submit.prevent="searchArticles">
+                    <label class="sr-only" for="article-search">Search your articles</label>
+                    <input id="article-search" v-model="searchQuery" type="search" placeholder="Search articles, feeds or authors…">
+                    <UiButton type="submit">Search</UiButton>
+                    <button v-if="searchQuery" class="quiet-button" type="button" @click="clearSearch">Clear</button>
+                </form>
+                <details class="reader-tools">
+                    <summary>Save a page</summary>
                 <form class="capture-form" @submit.prevent="capture">
                     <label class="sr-only" for="capture-url">Save a URL to Sinora</label>
                     <input id="capture-url" v-model="captureUrl" type="url" placeholder="Save a page URL…">
                     <UiButton type="submit">Save URL</UiButton>
                 </form>
-                <form class="capture-form" @submit.prevent="searchArticles">
-                    <label class="sr-only" for="article-search">Search articles</label>
-                    <input id="article-search" v-model="searchQuery" type="search" placeholder="Search articles…">
-                    <UiButton type="submit">Search</UiButton>
-                    <button v-if="searchQuery" class="quiet-button" type="button" @click="clearSearch">Clear</button>
-                </form>
-                <button class="quiet-button" type="button" :disabled="exportingOpml" @click="exportOpml">
-                    {{ exportingOpml ? 'Exporting…' : 'Export OPML' }}
-                </button>
-            </details>
+                    <div class="reader-tools-actions">
+                        <button class="quiet-button" type="button" :disabled="markingAllRead" @click="markAllRead">{{ markingAllRead ? 'Marking…' : 'Mark all as read' }}</button>
+                        <button class="quiet-button" type="button" :disabled="exportingOpml" @click="exportOpml">{{ exportingOpml ? 'Exporting…' : 'Export OPML' }}</button>
+                    </div>
+                </details>
+                <div v-if="selectionMode" class="bulk-actions" aria-label="Bulk article actions">
+                    <label class="bulk-select-all">
+                        <input type="checkbox" :checked="allArticlesSelected" :disabled="bulkActionInProgress" @change="toggleAllArticleSelection">
+                        <span>Select all {{ articles.length }}</span>
+                    </label>
+                    <span v-if="selectedArticleCount" class="bulk-selection-count">{{ selectedArticleCount }} selected</span>
+                    <div v-if="selectedArticleCount" class="bulk-primary-actions">
+                        <button class="quiet-button" type="button" :disabled="bulkActionInProgress" @click="applyBulkAction('mark_read')">Mark read</button>
+                        <button class="quiet-button" type="button" :disabled="bulkActionInProgress" @click="applyBulkAction('save')">Save</button>
+                        <details class="bulk-more-actions">
+                            <summary>More actions</summary>
+                            <div class="article-actions">
+                                <button class="quiet-button" type="button" :disabled="bulkActionInProgress" @click="applyBulkAction('mark_unread')">Mark unread</button>
+                                <button class="quiet-button" type="button" :disabled="bulkActionInProgress" @click="applyBulkAction('unsave')">Unsave</button>
+                                <button class="quiet-button" type="button" :disabled="bulkActionInProgress" @click="applyBulkAction('download')">Download</button>
+                                <button class="quiet-button" type="button" :disabled="bulkActionInProgress" @click="applyBulkAction('remove_download')">Remove download</button>
+                            </div>
+                        </details>
+                    </div>
+                </div>
             <p v-if="pendingCaptureCount" class="status">{{ pendingCaptureCount }} capture{{ pendingCaptureCount === 1 ? '' : 's' }} waiting to sync.</p>
             <p v-if="pendingSyncCount" class="status">{{ pendingSyncCount }} state change{{ pendingSyncCount === 1 ? '' : 's' }} waiting to sync.</p>
             <p v-if="actionMessage" class="status" role="status">{{ actionMessage }}</p>
+            <p v-if="loading" class="empty-state">Loading your feeds…</p>
+            <p v-else-if="articles.length === 0" class="empty-state">No articles in this view. Refresh your feeds or save a page to Sinora.</p>
+            <ul v-else class="article-list" :class="[`is-${queueLayout}`, { 'is-selecting': selectionMode }]">
+                <li v-for="article in articles" :key="article.id" class="article-card" :class="{ 'is-read': article.is_read, 'has-image': article.image_url }">
+                    <img v-if="article.image_url" class="article-card-image" :src="article.image_url" :alt="''" loading="lazy" decoding="async">
+                    <div class="article-card-body">
+                        <div class="article-card-context">
+                            <label v-if="selectionMode" class="article-selection">
+                                <input type="checkbox" :checked="selectedArticleIds.includes(article.id)" :disabled="bulkActionInProgress" :aria-label="`Select ${article.title}`" @change="toggleArticleSelection(article.id)">
+                            </label>
+                            <p class="article-source">{{ article.feed?.title }}</p>
+                            <time v-if="publishedLabel(article)" class="article-age" :datetime="article.published_at">{{ publishedLabel(article) }}</time>
+                            <div class="article-state-list" aria-label="Article state">
+                                <span v-if="article.is_saved" class="article-state">Saved</span>
+                                <span v-if="article.downloaded_at" class="article-state">Offline</span>
+                            </div>
+                            <div class="article-menu">
+                                <details>
+                                    <summary :aria-label="`Actions for ${article.title}`" :title="`Actions for ${article.title}`">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+                                    </summary>
+                                    <div class="article-menu-items">
+                                        <button type="button" @click="updateState(article, { is_read: !article.is_read })">{{ article.is_read ? 'Mark unread' : 'Mark read' }}</button>
+                                        <button type="button" @click="updateState(article, { is_saved: !article.is_saved })">{{ article.is_saved ? 'Remove from saved' : 'Save for later' }}</button>
+                                        <button type="button" :disabled="removingDownloadId === article.id" @click="article.downloaded_at ? removeDownload(article) : download(article)">{{ removingDownloadId === article.id ? 'Removing…' : (article.downloaded_at ? 'Remove download' : 'Download for offline') }}</button>
+                                    </div>
+                                </details>
+                            </div>
+                        </div>
+                        <h3><button class="article-title" type="button" @click="openArticle(article)">{{ article.title }}</button></h3>
+                        <p class="article-meta"><span v-if="article.author">{{ article.author }}</span><span>{{ extractionLabel(article) }}</span></p>
+                    </div>
+                </li>
+            </ul>
+            </template>
+            <template v-else>
+                <p v-if="actionMessage" class="status" role="status">{{ actionMessage }}</p>
             <article v-if="selectedArticle" class="article-reader">
                 <p class="article-source">{{ selectedArticle.feed?.title }}</p>
                 <h3>{{ selectedArticle.title }}</h3>
@@ -2066,63 +2201,7 @@ watch(navigationOpen, (open) => {
                 </button>
                 <a class="source-link" :href="selectedArticle.url" target="_blank" rel="noreferrer">Read the original article ↗</a>
             </article>
-            <p v-else-if="loading" class="empty-state">Loading your feeds…</p>
-            <p v-else-if="articles.length === 0" class="empty-state">No articles in this view. Refresh your feeds or save a page to Sinora.</p>
-            <ul v-else class="article-list" :class="`is-${queueLayout}`">
-                <li class="bulk-actions" aria-label="Bulk article actions">
-                    <label class="bulk-select-all">
-                        <input type="checkbox" :checked="allArticlesSelected" :disabled="bulkActionInProgress" @change="toggleAllArticleSelection">
-                        <span>Select all {{ articles.length }}</span>
-                    </label>
-                    <span v-if="selectedArticleCount" class="bulk-selection-count">{{ selectedArticleCount }} selected</span>
-                    <div v-if="selectedArticleCount" class="bulk-primary-actions">
-                        <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('mark_read')">Mark read</button>
-                        <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('save')">Save</button>
-                        <details class="bulk-more-actions">
-                            <summary>More actions</summary>
-                            <div class="article-actions">
-                                <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('mark_unread')">Mark unread</button>
-                                <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('unsave')">Unsave</button>
-                                <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('download')">Download</button>
-                                <button class="quiet-button" type="button" :disabled="!selectedArticleCount || bulkActionInProgress" @click="applyBulkAction('remove_download')">Remove download</button>
-                            </div>
-                        </details>
-                    </div>
-                </li>
-                <li v-for="article in articles" :key="article.id" class="article-card" :class="{ 'is-read': article.is_read, 'has-image': article.image_url }">
-                    <img v-if="article.image_url" class="article-card-image" :src="article.image_url" :alt="''" loading="lazy" decoding="async">
-                    <div class="article-card-body">
-                        <div class="article-card-context">
-                            <label class="article-selection">
-                                <input type="checkbox" :checked="selectedArticleIds.includes(article.id)" :disabled="bulkActionInProgress" :aria-label="`Select ${article.title}`" @change="toggleArticleSelection(article.id)">
-                                <span>Select</span>
-                            </label>
-                            <p class="article-source">{{ article.feed?.title }}</p>
-                            <div class="article-state-list" aria-label="Article state">
-                                <span v-if="article.is_saved" class="article-state">Saved</span>
-                                <span v-if="article.downloaded_at" class="article-state">Offline</span>
-                            </div>
-                        </div>
-                        <h3><button class="article-title" type="button" @click="openArticle(article)">{{ article.title }}</button></h3>
-                        <p class="article-meta">
-                            <span v-if="article.author">{{ article.author }}</span>
-                            <span>{{ extractionLabel(article) }}</span>
-                            <time v-if="publishedLabel(article)" :datetime="article.published_at">{{ publishedLabel(article) }}</time>
-                        </p>
-                        <div class="article-actions">
-                            <button class="quiet-button" type="button" @click="updateState(article, { is_read: !article.is_read })">
-                                {{ article.is_read ? 'Mark unread' : 'Mark read' }}
-                            </button>
-                            <button class="quiet-button" type="button" @click="updateState(article, { is_saved: !article.is_saved })">
-                                {{ article.is_saved ? 'Unsave' : 'Save' }}
-                            </button>
-                            <button class="quiet-button" type="button" :disabled="removingDownloadId === article.id" @click="article.downloaded_at ? removeDownload(article) : download(article)">
-                                {{ removingDownloadId === article.id ? 'Removing…' : (article.downloaded_at ? 'Remove download' : 'Download') }}
-                            </button>
-                        </div>
-                    </div>
-                </li>
-            </ul>
+            </template>
         </section>
     </main>
 </template>
