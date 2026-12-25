@@ -26,7 +26,11 @@ class RefreshFeed implements ShouldBeUnique, ShouldQueue
      *
      * @param  Feed  $feed  The feed whose articles should be ingested.
      */
-    public function __construct(public Feed $feed) {}
+    public function __construct(public Feed $feed)
+    {
+        // Keep new feed items ahead of the article-extraction backlog.
+        $this->onQueue('feeds');
+    }
 
     /**
      * Ingest the feed through the shared refresh service.

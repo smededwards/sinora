@@ -25,6 +25,14 @@ class SinoraApiTest extends TestCase
         $this->getJson('/api/articles')->assertUnauthorized();
     }
 
+    /**
+     * Verify that API guests without JSON headers receive an unauthorized response.
+     */
+    public function test_unauthenticated_browser_requests_to_the_api_are_rejected(): void
+    {
+        $this->get('/api/articles')->assertUnauthorized();
+    }
+
     public function test_valid_login_returns_a_personal_access_token(): void
     {
         $user = User::factory()->create(['email' => 'owner@example.test', 'password' => 'secret']);
@@ -248,11 +256,21 @@ class SinoraApiTest extends TestCase
             ),
         ]);
         $user = User::factory()->create();
-        $feed = Feed::create(['title' => 'Example', 'xml_url' => 'https://example.test/feed.xml']);
+        $feed = Feed::create([
+            'title' => 'Example',
+            'xml_url' => 'https://example.test/feed.xml',
+            'health_status' => 'error',
+            'last_error' => 'Previous refresh failed.',
+        ]);
 
         $this->actingAs($user, 'sanctum')->postJson('/api/refresh')->assertAccepted()->assertJsonPath('queued', 1);
 
-        Queue::assertPushed(RefreshFeed::class, fn (RefreshFeed $job): bool => $job->feed->is($feed));
+        Queue::assertPushed(RefreshFeed::class, fn (RefreshFeed $job): bool => $job->feed->is($feed) && $job->queue === 'feeds');
+        $this->assertDatabaseHas('feeds', [
+            'id' => $feed->id,
+            'health_status' => 'pending',
+            'last_error' => null,
+        ]);
     }
 
     /**

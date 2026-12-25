@@ -120,3 +120,10 @@ Regression tests belong in the PR that fixes the behaviour they protect.
 ### Cross-cutting verification
 
 - [x] Add deterministic end-to-end smoke coverage for sync, capture, offline storage, duplicate jobs, and bounded downloads. (Audit 13)
+
+## v1.0.0 Remote phone access
+
+- [x] Build the Pixel app against the HTTPS ngrok endpoint and verify the latest-first feed loads.
+- [ ] Review and merge PR #67, which includes root-relative assets, reliable feed refresh, shared feed management, and the headerless API 401 fix.
+- [ ] Verify the Pixel can fetch articles after the USB cable is physically disconnected while the Mac, Docker, and ngrok remain online.
+- [ ] Host the Laravel API, database, Redis, queue worker, and scheduler so the phone can sync while the Mac is off. The separate Google Cloud project `sinora-reader-mse` exists but has no active billing account; resume after billing and expected costs are agreed.
